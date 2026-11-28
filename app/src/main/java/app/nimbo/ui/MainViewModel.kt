@@ -1,0 +1,332 @@
+package app.nimbo.ui
+
+import android.app.Application
+import android.database.ContentObserver
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.provider.MediaStore
+import androidx.annotation.StringRes
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import app.nimbo.R
+import app.nimbo.data.AlbumInfo
+import app.nimbo.data.AppSettings
+import app.nimbo.data.BackupItem
+import app.nimbo.data.ChatCandidate
+import app.nimbo.data.DeviceMedia
+import app.nimbo.data.Graph
+import app.nimbo.data.Perms
+import app.nimbo.data.TelegramFiles
+import app.nimbo.data.TgException
+import app.nimbo.data.UploadUi
+import app.nimbo.ui.components.DayGroup
+import app.nimbo.ui.components.groupByDay
+import app.nimbo.work.Scheduler
+import app.nimbo.work.UploadWorker
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+class UiMessage(@StringRes val res: Int, val args: List<Any> = emptyList())
+
+sealed interface ViewerState {
+    val index: Int
+
+    class Local(val items: List<DeviceMedia>, override val index: Int) : ViewerState
+    class Cloud(val items: List<BackupItem>, override val index: Int) : ViewerState
+}
+
+class MainViewModel(private val app: Application) : AndroidViewModel(app) {
+    private val dao = Graph.dao
+    private val prefs = Graph.prefs
+    private val trashDays = 30L
+
+    val settings: StateFlow<AppSettings> = prefs.state
+
+    private val _perm = MutableStateFlow(Perms.has(app))
+    val hasPermission: StateFlow<Boolean> = _perm.asStateFlow()
+
+    private val _device = MutableStateFlow<List<DeviceMedia>>(emptyList())
+    val device: StateFlow<List<DeviceMedia>> = _device.asStateFlow()
+
+    val deviceGroups: StateFlow<List<DayGroup<DeviceMedia>>> = _device
+        .map { list -> groupByDay(app, list) { it.date } }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val albums: StateFlow<List<AlbumInfo>> = _device
+        .map { list ->
+            list.groupBy { it.bucketId }
+                .map { (id, l) -> AlbumInfo(id, l.first().bucketName, l.size, l.first()) }
+                .sortedByDescending { it.cover.date }
+        }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val backedUp: StateFlow<Set<Long>> = dao.observeLocalIds()
+        .map { ids -> ids.toSet() }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
+    val cloud: StateFlow<List<BackupItem>> = dao.observeCloud()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val cloudGroups: StateFlow<List<DayGroup<BackupItem>>> = dao.observeCloud()
+        .map { list -> groupByDay(app, list) { it.dateTaken } }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val trash: StateFlow<List<BackupItem>> = dao.observeTrash()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val trashGroups: StateFlow<List<DayGroup<BackupItem>>> = dao.observeTrash()
+        .map { list -> groupByDay(app, list) { it.trashedAt ?: it.dateTaken } }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val upload: StateFlow<UploadUi> = run {
+        val wm = WorkManager.getInstance(app)
+        combine(
+            wm.getWorkInfosForUniqueWorkFlow(Scheduler.UNIQUE_UPLOAD),
+            wm.getWorkInfosForUniqueWorkFlow(Scheduler.UNIQUE_AUTO)
+        ) { manual, auto ->
+            val running = (manual + auto).firstOrNull { it.state == WorkInfo.State.RUNNING }
+            val waiting = manual.any {
+                it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED
+            }
+            val failed = manual.firstOrNull { it.state == WorkInfo.State.FAILED }
+            UploadUi(
+                running = running != null,
+                waiting = running == null && waiting,
+                done = running?.progress?.getInt(UploadWorker.KEY_DONE, 0) ?: 0,
+                total = running?.progress?.getInt(UploadWorker.KEY_TOTAL, 0) ?: 0,
+                error = failed?.outputData?.getString(UploadWorker.KEY_ERROR)
+            )
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, UploadUi())
+    }
+
+    private val _messages = MutableSharedFlow<UiMessage>(extraBufferCapacity = 16)
+    val messages: SharedFlow<UiMessage> = _messages.asSharedFlow()
+
+    val busy = MutableStateFlow(false)
+    val detected = MutableStateFlow<List<ChatCandidate>>(emptyList())
+
+    var viewer by mutableStateOf<ViewerState?>(null)
+
+    private var refreshJob: Job? = null
+    private val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean, uri: Uri?) {
+            refreshJob?.cancel()
+            refreshJob = viewModelScope.launch {
+                delay(800)
+                refresh()
+            }
+        }
+    }
+
+    init {
+        app.contentResolver.registerContentObserver(MediaStore.Files.getContentUri("external"), true, observer)
+        refresh()
+        viewModelScope.launch(Dispatchers.IO) {
+            val old = dao.expiredTrash(System.currentTimeMillis() - trashDays * 24L * 3600L * 1000L)
+            if (old.isNotEmpty()) purge(old)
+        }
+    }
+
+    override fun onCleared() {
+        app.contentResolver.unregisterContentObserver(observer)
+    }
+
+    private fun say(@StringRes res: Int, vararg args: Any) {
+        _messages.tryEmit(UiMessage(res, args.toList()))
+    }
+
+    fun onPermissionChanged() {
+        val p = Perms.has(app)
+        _perm.value = p
+        if (p) refresh()
+    }
+
+    fun refresh() {
+        viewModelScope.launch {
+            if (Perms.has(app)) _device.value = Graph.media.load()
+        }
+    }
+
+    // ---- visualizador ----
+    fun openLocal(items: List<DeviceMedia>, index: Int) {
+        viewer = ViewerState.Local(items, index)
+    }
+
+    fun openCloud(items: List<BackupItem>, index: Int) {
+        viewer = ViewerState.Cloud(items, index)
+    }
+
+    // ---- envio ----
+    fun uploadSelected(ids: Set<Long>) {
+        if (!prefs.current.configured) {
+            say(R.string.msg_need_setup)
+            return
+        }
+        Scheduler.enqueueSelected(app, ids.toLongArray())
+        say(R.string.msg_upload_queued, ids.size)
+    }
+
+    fun uploadAllPending() {
+        if (!prefs.current.configured) {
+            say(R.string.msg_need_setup)
+            return
+        }
+        Scheduler.enqueueAll(app)
+        say(R.string.msg_upload_all_queued)
+    }
+
+    fun dismissUploadError() {
+        WorkManager.getInstance(app).pruneWork()
+    }
+
+    // ---- nuvem e lixeira ----
+    fun trashCloud(ids: Set<Long>) {
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            ids.toList().chunked(500).forEach { dao.setTrashed(it, now) }
+            say(R.string.msg_trashed, ids.size)
+        }
+    }
+
+    fun restore(ids: Set<Long>) {
+        viewModelScope.launch {
+            ids.toList().chunked(500).forEach { dao.setTrashed(it, null) }
+            say(R.string.msg_restored, ids.size)
+        }
+    }
+
+    fun deleteForever(ids: Set<Long>) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val items = ids.toList().chunked(500).flatMap { dao.getByIds(it) }
+            purge(items)
+        }
+    }
+
+    fun emptyTrash() {
+        viewModelScope.launch(Dispatchers.IO) { purge(trash.value) }
+    }
+
+    private suspend fun purge(items: List<BackupItem>) {
+        val token = prefs.current.botToken
+        var tgFail = 0
+        for (item in items) {
+            val ok = try {
+                token.isNotBlank() && Graph.telegram.deleteMessage(token, item.chatId, item.messageId)
+            } catch (e: Exception) {
+                false
+            }
+            if (!ok) tgFail++
+        }
+        items.map { it.id }.chunked(500).forEach { dao.deleteByIds(it) }
+        if (tgFail > 0) say(R.string.msg_delete_tg_failed, items.size, tgFail) else say(R.string.msg_deleted, items.size)
+    }
+
+    fun saveToDevice(items: List<BackupItem>) {
+        viewModelScope.launch {
+            var ok = 0
+            var fail = 0
+            for (item in items) {
+                val f = TelegramFiles.get(item.fileId)
+                val saved = f != null && withContext(Dispatchers.IO) {
+                    Graph.media.saveToDevice(f, item.name, item.mime, item.isVideo, item.dateTaken)
+                }
+                if (saved) ok++ else fail++
+            }
+            refresh()
+            if (ok > 0) say(R.string.msg_saved_device, ok)
+            if (fail > 0) say(R.string.msg_save_failed, fail)
+        }
+    }
+
+    // ---- ajustes ----
+    fun saveAndTest(token: String, chat: String) {
+        val t = token.trim()
+        val c = chat.trim()
+        prefs.update { it.copy(botToken = t, chatId = c) }
+        if (t.isEmpty() || c.isEmpty()) {
+            say(R.string.msg_need_both)
+            return
+        }
+        viewModelScope.launch {
+            busy.value = true
+            try {
+                val name = Graph.telegram.getMe(t)
+                Graph.telegram.sendMessage(t, c, app.getString(R.string.test_message))
+                say(R.string.msg_conn_ok, name)
+                Scheduler.applyAuto(app)
+            } catch (e: TgException) {
+                say(R.string.msg_conn_fail, e.message ?: "")
+            } finally {
+                busy.value = false
+            }
+        }
+    }
+
+    fun detectChats(token: String) {
+        val t = token.trim()
+        if (t.isEmpty()) {
+            say(R.string.msg_need_both)
+            return
+        }
+        viewModelScope.launch {
+            busy.value = true
+            try {
+                val list = Graph.telegram.detectChats(t)
+                detected.value = list
+                if (list.isEmpty()) say(R.string.msg_no_chats)
+            } catch (e: TgException) {
+                say(R.string.msg_conn_fail, e.message ?: "")
+            } finally {
+                busy.value = false
+            }
+        }
+    }
+
+    fun setAutoBackup(enabled: Boolean) {
+        if (enabled && !prefs.current.configured) {
+            say(R.string.msg_need_setup)
+            return
+        }
+        prefs.update {
+            it.copy(
+                autoBackup = enabled,
+                autoSince = if (enabled && !it.autoBackup) System.currentTimeMillis() else it.autoSince
+            )
+        }
+        Scheduler.applyAuto(app)
+    }
+
+    fun setWifiOnly(value: Boolean) {
+        prefs.update { it.copy(wifiOnly = value) }
+        Scheduler.applyAuto(app)
+    }
+
+    fun setThemeMode(mode: String) = prefs.update { it.copy(themeMode = mode) }
+    fun setDynamicColor(value: Boolean) = prefs.update { it.copy(dynamicColor = value) }
+    fun setColumns(n: Int) = prefs.update { it.copy(columns = n) }
+}
