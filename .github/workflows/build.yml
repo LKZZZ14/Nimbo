@@ -1,1 +1,57 @@
+name: Build Nimbo
 
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extrair o projeto do ZIP (se houver)
+        id: proj
+        run: |
+          if ls ./*.zip >/dev/null 2>&1; then
+            for z in ./*.zip; do unzip -o "$z" -d .; rm -f "$z"; done
+            git config user.name "github-actions"
+            git config user.email "github-actions@users.noreply.github.com"
+            git add -A
+            git commit -m "Extrai o projeto Nimbo do ZIP" || true
+            git push || true
+          fi
+          if [ -f gradlew ]; then echo "has=true" >> "$GITHUB_OUTPUT"; else echo "has=false" >> "$GITHUB_OUTPUT"; fi
+
+      - name: JDK 17
+        if: steps.proj.outputs.has == 'true'
+        uses: actions/setup-java@v4
+        with:
+          java-version: 17
+          distribution: temurin
+          cache: gradle
+
+      - name: Compilar APK
+        if: steps.proj.outputs.has == 'true'
+        run: |
+          echo "sdk.dir=${ANDROID_SDK_ROOT}" > local.properties
+          chmod +x gradlew
+          ./gradlew assembleRelease --stacktrace
+
+      - name: Guardar APK como artefato
+        if: steps.proj.outputs.has == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Nimbo-APK
+          path: app/build/outputs/apk/release/*.apk
+
+      - name: Publicar APK em Releases
+        if: steps.proj.outputs.has == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "v${{ github.run_number }}" app/build/outputs/apk/release/*.apk \
+            --title "Nimbo ${{ github.run_number }}" --notes "APK do Nimbo (build ${{ github.run_number }})"
