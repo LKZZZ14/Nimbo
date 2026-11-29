@@ -12,6 +12,7 @@ import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okio.BufferedSink
+import okio.buffer
 import okio.source
 import org.json.JSONObject
 import java.io.File
@@ -102,9 +103,10 @@ class TelegramApi {
         mime: String,
         length: Long,
         open: () -> InputStream,
-        thumb: ByteArray?
+        thumb: ByteArray?,
+        offset: Long = 0L
     ): SentFile = withContext(Dispatchers.IO) {
-        val fileBody = StreamBody(mime.toMediaTypeOrNull(), length, open)
+        val fileBody = StreamBody(mime.toMediaTypeOrNull(), length, offset, open)
         val builder = MultipartBody.Builder()
             .setType(MultipartBody.FORM)
             .addFormDataPart("chat_id", chat)
@@ -165,12 +167,17 @@ class TelegramApi {
     private class StreamBody(
         private val type: okhttp3.MediaType?,
         private val length: Long,
+        private val offset: Long,
         private val open: () -> InputStream
     ) : RequestBody() {
         override fun contentType() = type
         override fun contentLength() = length
         override fun writeTo(sink: BufferedSink) {
-            open().use { sink.writeAll(it.source()) }
+            open().use { input ->
+                val src = input.source().buffer()
+                if (offset > 0) src.skip(offset)
+                sink.write(src, length)
+            }
         }
     }
 }

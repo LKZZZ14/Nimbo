@@ -11,7 +11,9 @@ object Graph {
         app = a
     }
 
-    val db: NimboDb by lazy { Room.databaseBuilder(app, NimboDb::class.java, "nimbo.db").build() }
+    val db: NimboDb by lazy { Room.databaseBuilder(app, NimboDb::class.java, "nimbo.db")
+            .addMigrations(MIGRATION_1_2)
+            .build() }
     val dao: BackupDao get() = db.dao()
     val prefs: Prefs by lazy { Prefs(app) }
     val media: MediaRepository by lazy { MediaRepository(app) }

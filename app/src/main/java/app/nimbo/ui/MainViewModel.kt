@@ -235,12 +235,18 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
         val token = prefs.current.botToken
         var tgFail = 0
         for (item in items) {
-            val ok = try {
-                token.isNotBlank() && Graph.telegram.deleteMessage(token, item.chatId, item.messageId)
-            } catch (e: Exception) {
-                false
+            val ids = item.partMessageIds?.split(",")?.mapNotNull { it.toLongOrNull() }
+                ?: listOf(item.messageId)
+            var allOk = token.isNotBlank()
+            for (mid in ids) {
+                val ok = try {
+                    token.isNotBlank() && Graph.telegram.deleteMessage(token, item.chatId, mid)
+                } catch (e: Exception) {
+                    false
+                }
+                if (!ok) allOk = false
             }
-            if (!ok) tgFail++
+            if (!allOk) tgFail++
         }
         items.map { it.id }.chunked(500).forEach { dao.deleteByIds(it) }
         if (tgFail > 0) say(R.string.msg_delete_tg_failed, items.size, tgFail) else say(R.string.msg_deleted, items.size)
@@ -251,10 +257,11 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
             var ok = 0
             var fail = 0
             for (item in items) {
-                val f = TelegramFiles.get(item.fileId)
+                val f = TelegramFiles.assemble(item)
                 val saved = f != null && withContext(Dispatchers.IO) {
                     Graph.media.saveToDevice(f, item.name, item.mime, item.isVideo, item.dateTaken)
                 }
+                if (f != null && item.partFileIds != null) f.delete()
                 if (saved) ok++ else fail++
             }
             refresh()
@@ -329,4 +336,6 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
     fun setThemeMode(mode: String) = prefs.update { it.copy(themeMode = mode) }
     fun setDynamicColor(value: Boolean) = prefs.update { it.copy(dynamicColor = value) }
     fun setColumns(n: Int) = prefs.update { it.copy(columns = n) }
+    fun setCompressVideos(v: Boolean) = prefs.update { it.copy(compressVideos = v) }
+    fun setCompressLevel(l: String) = prefs.update { it.copy(compressLevel = l) }
 }

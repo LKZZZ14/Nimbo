@@ -62,7 +62,7 @@
     <string name="auto_backup_desc">Uploads new photos and videos in the background</string>
     <string name="wifi_only">Wi‑Fi only</string>
     <string name="btn_backup_all">Upload everything missing now</string>
-    <string name="backup_limits">Telegram limits: uploads up to 50 MB per file; only files up to 20 MB can be downloaded back. In groups, uploads run at about 20 files per minute.</string>
+    <string name="backup_limits">Files above 19 MB (videos, for example) are uploaded in 19 MB parts, which show up in the chat as name.part001, .part002… and are reassembled when saved to the device. Limit of 4 GB per file. In groups, uploads run at about 20 files per minute.</string>
     <string name="settings_appearance">Appearance</string>
     <string name="theme_system">System</string>
     <string name="theme_light">Light</string>
@@ -79,4 +79,9 @@
     <string name="notif_channel">Backup</string>
     <string name="notif_title">Uploading to Telegram</string>
     <string name="notif_done">Backup finished: %1$d uploaded, %2$d with problems</string>
+    <string name="compress_videos">Compress videos before uploading</string>
+    <string name="compress_videos_desc">Shrinks videos above 10 MB. The original on the device is untouched; the cloud keeps the compressed version.</string>
+    <string name="compress_high">High (1080p)</string>
+    <string name="compress_medium">Medium (720p)</string>
+    <string name="compress_low">Low (480p)</string>
 </resources>

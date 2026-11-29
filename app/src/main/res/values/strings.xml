@@ -62,7 +62,7 @@
     <string name="auto_backup_desc">Envia as novas fotos e vídeos em segundo plano</string>
     <string name="wifi_only">Somente com Wi‑Fi</string>
     <string name="btn_backup_all">Enviar tudo que falta agora</string>
-    <string name="backup_limits">Limites do Telegram: envio de até 50 MB por arquivo; só é possível baixar de volta arquivos de até 20 MB. Em grupos, o envio é de cerca de 20 arquivos por minuto.</string>
+    <string name="backup_limits">Arquivos acima de 19 MB (vídeos, por exemplo) são enviados em partes de 19 MB, que aparecem no chat como nome.part001, .part002… e são remontadas ao salvar no aparelho. Limite de 4 GB por arquivo. Em grupos, o envio é de cerca de 20 arquivos por minuto.</string>
     <string name="settings_appearance">Aparência</string>
     <string name="theme_system">Sistema</string>
     <string name="theme_light">Claro</string>
@@ -79,4 +79,9 @@
     <string name="notif_channel">Backup</string>
     <string name="notif_title">Enviando para o Telegram</string>
     <string name="notif_done">Backup concluído: %1$d enviados, %2$d com problema</string>
+    <string name="compress_videos">Compactar vídeos antes de enviar</string>
+    <string name="compress_videos_desc">Reduz vídeos acima de 10 MB. O vídeo original no aparelho não é alterado; na nuvem fica a versão compactada.</string>
+    <string name="compress_high">Alta (1080p)</string>
+    <string name="compress_medium">Média (720p)</string>
+    <string name="compress_low">Baixa (480p)</string>
 </resources>

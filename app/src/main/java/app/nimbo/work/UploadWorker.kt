@@ -16,11 +16,14 @@ import app.nimbo.data.AppSettings
 import app.nimbo.data.BackupItem
 import app.nimbo.data.DeviceMedia
 import app.nimbo.data.Graph
+import app.nimbo.data.SentFile
 import app.nimbo.data.TgException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.io.File
+import java.io.InputStream
 
 object UploadLock {
     val mutex = Mutex()
@@ -37,7 +40,9 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         const val KEY_DONE = "done"
         const val KEY_TOTAL = "total"
         const val KEY_ERROR = "error"
-        const val MAX_UPLOAD_BYTES = 50L * 1024 * 1024
+        const val MAX_UPLOAD_BYTES = 4L * 1024 * 1024 * 1024
+        const val PART_SIZE = 19L * 1024 * 1024
+        const val COMPRESS_MIN_BYTES = 10L * 1024 * 1024
         const val NOTIF_PROGRESS = 1001
         const val NOTIF_DONE = 1002
     }
@@ -135,51 +140,120 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         } catch (e: Exception) {
             return Outcome.FAILED
         }
-        val size = if (length > 0) length else m.size
-        if (size > MAX_UPLOAD_BYTES) return Outcome.SKIPPED
+        val origSize = if (length > 0) length else m.size
+        if (origSize <= 0L || origSize > MAX_UPLOAD_BYTES) return Outcome.SKIPPED
+
+        var tmp: File? = null
+        try {
+            if (s.compressVideos && m.isVideo && origSize > COMPRESS_MIN_BYTES) {
+                val c = VideoCompressor.compress(applicationContext, m.uri, s.compressLevel)
+                if (c != null && c.length() > 0 && c.length() < origSize) tmp = c else c?.delete()
+            }
+            val src = tmp
+            val size = src?.length() ?: origSize
+            val baseName = if (src != null) m.name.substringBeforeLast('.', m.name) + ".mp4" else m.name
+            val baseMime = if (src != null) "video/mp4" else m.mime
+            val open: () -> InputStream = if (src != null) {
+                { src.inputStream() }
+            } else {
+                { resolver.openInputStream(m.uri) ?: throw IllegalStateException("open") }
+            }
+            return sendAll(m, s, size, baseName, baseMime, open)
+        } finally {
+            tmp?.delete()
+        }
+    }
+
+    private suspend fun sendAll(
+        m: DeviceMedia, s: AppSettings, size: Long,
+        baseName: String, baseMime: String, open: () -> InputStream
+    ): Outcome {
         val thumb = Graph.media.thumbnailJpeg(m.uri)
 
+        // Acima de 19 MB o arquivo vai em partes, para poder ser baixado de volta (limite de 20 MB do bot)
+        val parts = if (size > PART_SIZE) ((size + PART_SIZE - 1) / PART_SIZE).toInt() else 1
+        val isGroup = s.chatId.startsWith("-")
+        val sent = ArrayList<SentFile>()
+        try {
+            for (i in 0 until parts) {
+                val offset = i * PART_SIZE
+                val count = if (parts == 1) size else minOf(PART_SIZE, size - offset)
+                val name = if (parts == 1) baseName else baseName + ".part%03d".format(i + 1)
+                val mime = if (parts == 1) baseMime else "application/octet-stream"
+                val (file, outcome) = sendPart(s, name, mime, count, offset, open, if (i == 0) thumb else null)
+                if (file == null) {
+                    cleanup(sent, s)
+                    return outcome
+                }
+                sent.add(file)
+                if (i < parts - 1 && isGroup) delay(3100L)
+            }
+        } catch (f: Fatal) {
+            cleanup(sent, s)
+            throw f
+        }
+
+        val first = sent.first()
+        Graph.dao.insert(
+            BackupItem(
+                localId = m.id,
+                name = baseName,
+                mime = baseMime,
+                size = size,
+                dateTaken = m.date,
+                isVideo = m.isVideo,
+                fileId = first.fileId,
+                thumbFileId = first.thumbFileId,
+                messageId = first.messageId,
+                chatId = s.chatId,
+                uploadedAt = System.currentTimeMillis(),
+                partFileIds = if (parts > 1) sent.joinToString(",") { it.fileId } else null,
+                partMessageIds = if (parts > 1) sent.joinToString(",") { it.messageId.toString() } else null
+            )
+        )
+        return Outcome.OK
+    }
+
+    private suspend fun sendPart(
+        s: AppSettings, name: String, mime: String,
+        count: Long, offset: Long, open: () -> InputStream, thumb: ByteArray?
+    ): Pair<SentFile?, Outcome> {
         repeat(3) {
             try {
                 val sent = Graph.telegram.sendDocument(
-                    s.botToken, s.chatId, m.name, m.mime, size,
-                    { resolver.openInputStream(m.uri) ?: throw IllegalStateException("open") },
-                    thumb
+                    s.botToken, s.chatId, name, mime, count, open, thumb, offset
                 )
-                Graph.dao.insert(
-                    BackupItem(
-                        localId = m.id,
-                        name = m.name,
-                        mime = m.mime,
-                        size = size,
-                        dateTaken = m.date,
-                        isVideo = m.isVideo,
-                        fileId = sent.fileId,
-                        thumbFileId = sent.thumbFileId,
-                        messageId = sent.messageId,
-                        chatId = s.chatId,
-                        uploadedAt = System.currentTimeMillis()
-                    )
-                )
-                return Outcome.OK
+                return Pair(sent, Outcome.OK)
             } catch (e: TgException) {
                 when {
-                    e.network -> return Outcome.NETWORK
+                    e.network -> return Pair(null, Outcome.NETWORK)
                     e.code == 429 -> delay((maxOf(e.retryAfter, 1) + 1) * 1000L)
                     e.code == 401 || e.code == 403 || e.code == 404 ->
                         throw Fatal(e.message ?: "Erro")
                     e.code == 400 && e.message?.contains("chat", ignoreCase = true) == true ->
                         throw Fatal(e.message ?: "Erro")
-                    e.code == 413 -> return Outcome.SKIPPED
-                    else -> return Outcome.FAILED
+                    e.code == 413 -> return Pair(null, Outcome.SKIPPED)
+                    else -> return Pair(null, Outcome.FAILED)
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                return Outcome.FAILED
+                return Pair(null, Outcome.FAILED)
             }
         }
-        return Outcome.FAILED
+        return Pair(null, Outcome.FAILED)
+    }
+
+    /** Se uma parte falhar, apaga as já enviadas para não deixar lixo no chat. */
+    private suspend fun cleanup(sent: List<SentFile>, s: AppSettings) {
+        for (f in sent) {
+            try {
+                Graph.telegram.deleteMessage(s.botToken, s.chatId, f.messageId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+            }
+        }
     }
 
     private fun notifyDone(done: Int, problems: Int) {

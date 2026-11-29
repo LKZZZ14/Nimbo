@@ -8,6 +8,8 @@ import androidx.room.Insert
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "backups", indices = [Index("localId"), Index("trashedAt")])
@@ -24,7 +26,9 @@ data class BackupItem(
     val messageId: Long,
     val chatId: String,
     val uploadedAt: Long,
-    val trashedAt: Long? = null
+    val trashedAt: Long? = null,
+    val partFileIds: String? = null,
+    val partMessageIds: String? = null
 )
 
 @Dao
@@ -60,7 +64,14 @@ interface BackupDao {
     suspend fun expiredTrash(before: Long): List<BackupItem>
 }
 
-@Database(entities = [BackupItem::class], version = 1, exportSchema = false)
+@Database(entities = [BackupItem::class], version = 2, exportSchema = false)
 abstract class NimboDb : RoomDatabase() {
     abstract fun dao(): BackupDao
+}
+
+val MIGRATION_1_2 = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE backups ADD COLUMN partFileIds TEXT")
+        db.execSQL("ALTER TABLE backups ADD COLUMN partMessageIds TEXT")
+    }
 }

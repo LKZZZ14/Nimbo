@@ -50,6 +50,42 @@ object TelegramFiles {
         }
     }
 
+    /** Baixa o arquivo; se foi enviado em partes, baixa todas e junta num arquivo temporário. */
+    suspend fun assemble(item: BackupItem): File? = withContext(Dispatchers.IO) {
+        val ids = item.partFileIds?.split(",")?.filter { it.isNotEmpty() }
+        if (ids.isNullOrEmpty()) {
+            get(item.fileId)
+        } else {
+            val out = File(dir, "asm_${item.id}")
+            try {
+                var ok = true
+                out.outputStream().use { o ->
+                    for (pid in ids) {
+                        val part = get(pid)
+                        if (part == null) {
+                            ok = false
+                            break
+                        }
+                        part.inputStream().use { it.copyTo(o) }
+                    }
+                }
+                if (ok) {
+                    ids.forEach { cacheFile(it).delete() }
+                    out
+                } else {
+                    out.delete()
+                    null
+                }
+            } catch (e: CancellationException) {
+                out.delete()
+                throw e
+            } catch (e: Exception) {
+                out.delete()
+                null
+            }
+        }
+    }
+
     fun trimCache() {
         try {
             val files = dir.listFiles() ?: return
