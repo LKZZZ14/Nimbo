@@ -100,9 +100,6 @@ fun PhotosScreen(
                         }
                     },
                     actions = {
-                        IconButton(onClick = onOpenSettings) {
-                            Icon(Icons.Rounded.Settings, stringResource(R.string.title_settings))
-                        }
                     }
                 )
             }

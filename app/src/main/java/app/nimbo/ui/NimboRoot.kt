@@ -50,7 +50,7 @@ import app.nimbo.ui.screens.ViewerScreen
 import app.nimbo.ui.theme.NimboTheme
 import app.nimbo.ui.theme.isDark
 
-private val TAB_ROUTES = setOf("photos", "albums", "cloud")
+private val TAB_ROUTES = setOf("photos", "albums", "cloud", "settings")
 
 @Composable
 fun NimboRoot(vm: MainViewModel = viewModel()) {
@@ -122,7 +122,7 @@ private fun AppContent(vm: MainViewModel) {
             restoreState = true
         }
     }
-    val openSettings: () -> Unit = { nav.navigate("settings") { launchSingleTop = true } }
+    val openSettings: () -> Unit = { goTab("settings") }
     val openViewer: () -> Unit = { nav.navigate("viewer") { launchSingleTop = true } }
     val back: () -> Unit = { nav.popBackStack() }
 
@@ -167,8 +167,9 @@ private fun AppContent(vm: MainViewModel) {
             composable("trash") { TrashScreen(vm, back) }
             composable("settings") {
                 SettingsScreen(
-                    vm, back,
-                    onOpenTrash = { nav.navigate("trash") { launchSingleTop = true } }
+                    vm,
+                    onOpenTrash = { nav.navigate("trash") { launchSingleTop = true } },
+                    onTab = goTab
                 )
             }
         }
@@ -177,7 +178,7 @@ private fun AppContent(vm: MainViewModel) {
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(bottom = if (showBar) 80.dp else 0.dp)
+                .padding(bottom = if (showBar) 96.dp else 0.dp)
         )
     }
 }

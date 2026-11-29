@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -53,10 +52,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.nimbo.R
 import app.nimbo.ui.MainViewModel
+import app.nimbo.ui.components.NimboBottomBar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, onOpenTrash: () -> Unit) {
+fun SettingsScreen(vm: MainViewModel, onOpenTrash: () -> Unit, onTab: (String) -> Unit) {
     val s by vm.settings.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     val detected by vm.detected.collectAsStateWithLifecycle()
@@ -67,14 +67,10 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit, onOpenTrash: () -> Uni
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.title_settings)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.action_back))
-                    }
-                }
+                title = { Text(stringResource(R.string.title_settings)) }
             )
-        }
+        },
+        bottomBar = { NimboBottomBar("settings", onTab) }
     ) { pad ->
         Column(
             modifier = Modifier

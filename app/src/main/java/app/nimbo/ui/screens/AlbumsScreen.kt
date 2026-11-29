@@ -53,9 +53,6 @@ fun AlbumsScreen(
             TopAppBar(
                 title = { Text(stringResource(R.string.tab_albums)) },
                 actions = {
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Rounded.Settings, stringResource(R.string.title_settings))
-                    }
                 }
             )
         },

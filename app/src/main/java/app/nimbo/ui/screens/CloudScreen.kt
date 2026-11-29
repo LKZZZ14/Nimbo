@@ -77,9 +77,6 @@ fun CloudScreen(
                         IconButton(onClick = onOpenTrash) {
                             Icon(Icons.Rounded.Delete, stringResource(R.string.title_trash))
                         }
-                        IconButton(onClick = onOpenSettings) {
-                            Icon(Icons.Rounded.Settings, stringResource(R.string.title_settings))
-                        }
                     }
                 )
             }
