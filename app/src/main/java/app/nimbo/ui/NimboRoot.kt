@@ -163,7 +163,7 @@ private fun AppContent(vm: MainViewModel) {
                     vm, entry.arguments?.getLong("id"), back, openViewer, openSettings, goTab, requestTrash
                 )
             }
-            composable("viewer") { ViewerScreen(vm, back, requestTrash) }
+            composable("viewer") { ViewerScreen(vm, back) }
             composable("trash") { TrashScreen(vm, back) }
             composable("settings") {
                 SettingsScreen(

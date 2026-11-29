@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
@@ -61,8 +62,7 @@ import coil.compose.AsyncImage
 @Composable
 fun ViewerScreen(
     vm: MainViewModel,
-    onBack: () -> Unit,
-    onTrashDevice: (List<Uri>) -> Unit
+    onBack: () -> Unit
 ) {
     val state = vm.viewer
     val count = when (state) {
@@ -125,37 +125,28 @@ fun ViewerScreen(
                 )
             )
         },
+        floatingActionButton = {
+            if (state is ViewerState.Local) {
+                val m = state.items[page]
+                if (m.id !in backed) {
+                    ExtendedFloatingActionButton(
+                        onClick = { vm.uploadSelected(setOf(m.id)) },
+                        icon = { Icon(Icons.Rounded.CloudUpload, contentDescription = null) },
+                        text = { Text(stringResource(R.string.action_backup)) }
+                    )
+                }
+            }
+        },
         bottomBar = {
-            Surface(color = Color.Black, contentColor = Color.White) {
-                Row(
-                    Modifier.fillMaxWidth().navigationBarsPadding().padding(8.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly
-                ) {
-                    when (state) {
-                        is ViewerState.Local -> {
-                            val m = state.items[page]
-                            val isBacked = m.id in backed
-                            ViewerAction(
-                                icon = if (isBacked) Icons.Rounded.CloudDone else Icons.Rounded.CloudUpload,
-                                label = stringResource(if (isBacked) R.string.cd_backed_up else R.string.action_upload),
-                                enabled = !isBacked
-                            ) {
-                                vm.uploadSelected(setOf(m.id))
-                            }
-                            ViewerAction(Icons.Rounded.Delete, stringResource(R.string.action_delete_device), true) {
-                                onTrashDevice(listOf(m.uri))
-                                onBack()
-                            }
-                        }
-                        is ViewerState.Cloud -> {
-                            val c = state.items[page]
-                            ViewerAction(Icons.Rounded.Download, stringResource(R.string.action_save_device), true) {
-                                vm.saveToDevice(listOf(c))
-                            }
-                            ViewerAction(Icons.Rounded.Delete, stringResource(R.string.action_move_trash), true) {
-                                vm.trashCloud(setOf(c.id))
-                                onBack()
-                            }
+            if (state is ViewerState.Cloud) {
+                val c = state.items[page]
+                Surface(color = Color.Black, contentColor = Color.White) {
+                    Row(
+                        Modifier.fillMaxWidth().navigationBarsPadding().padding(8.dp),
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        ViewerAction(Icons.Rounded.Download, stringResource(R.string.action_save_device), true) {
+                            vm.saveToDevice(listOf(c))
                         }
                     }
                 }

@@ -84,4 +84,5 @@
     <string name="compress_high">High (1080p)</string>
     <string name="compress_medium">Medium (720p)</string>
     <string name="compress_low">Low (480p)</string>
+    <string name="action_backup">Back up</string>
 </resources>
