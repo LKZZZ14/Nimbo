@@ -94,7 +94,7 @@ fun TrashScreen(vm: MainViewModel, onBack: () -> Unit) {
                 if (groups.isEmpty()) {
                     EmptyState(Icons.Rounded.Delete, stringResource(R.string.empty_trash))
                 } else {
-                    MediaGrid(groups = groups, columns = settings.columns, itemKey = { it.id }) { item ->
+                    MediaGrid(groups = groups, columns = settings.columns, itemKey = { it.id }, onColumnsChange = vm::setColumns) { item ->
                         MediaCell(
                             selected = item.id in selected,
                             selecting = selecting,

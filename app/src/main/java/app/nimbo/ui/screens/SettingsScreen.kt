@@ -201,7 +201,7 @@ fun SettingsScreen(vm: MainViewModel, onOpenTrash: () -> Unit, onTab: (String) -
                 }
                 Text(stringResource(R.string.grid_columns), style = MaterialTheme.typography.bodyMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(3, 4, 5).forEach { n ->
+                    listOf(2, 3, 4, 5, 6).forEach { n ->
                         FilterChip(
                             selected = s.columns == n,
                             onClick = { vm.setColumns(n) },
@@ -221,6 +221,11 @@ fun SettingsScreen(vm: MainViewModel, onOpenTrash: () -> Unit, onTab: (String) -
                     stringResource(R.string.about_text),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    stringResource(R.string.credits),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
                 )
             }
         }

@@ -85,4 +85,5 @@
     <string name="compress_medium">Média (720p)</string>
     <string name="compress_low">Baixa (480p)</string>
     <string name="action_backup">Fazer backup</string>
+    <string name="credits">Créditos: criado por LKZZZ14, desenvolvido com o Claude (Anthropic). Dica: use o gesto de pinça na galeria para mudar o tamanho das fotos.</string>
 </resources>

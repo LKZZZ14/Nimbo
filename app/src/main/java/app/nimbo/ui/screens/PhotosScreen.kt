@@ -119,7 +119,7 @@ fun PhotosScreen(
                 if (groups.isEmpty()) {
                     EmptyState(Icons.Rounded.PhotoLibrary, stringResource(R.string.empty_photos))
                 } else {
-                    MediaGrid(groups = groups, columns = settings.columns, itemKey = { it.id }) { m ->
+                    MediaGrid(groups = groups, columns = settings.columns, itemKey = { it.id }, onColumnsChange = vm::setColumns) { m ->
                         MediaCell(
                             selected = m.id in selected,
                             selecting = selecting,

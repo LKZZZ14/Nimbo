@@ -99,7 +99,7 @@ fun CloudScreen(
                         onButton = onOpenSettings
                     )
                     groups.isEmpty() -> EmptyState(Icons.Rounded.Cloud, stringResource(R.string.empty_cloud))
-                    else -> MediaGrid(groups = groups, columns = settings.columns, itemKey = { it.id }) { item ->
+                    else -> MediaGrid(groups = groups, columns = settings.columns, itemKey = { it.id }, onColumnsChange = vm::setColumns) { item ->
                         MediaCell(
                             selected = item.id in selected,
                             selecting = selecting,
