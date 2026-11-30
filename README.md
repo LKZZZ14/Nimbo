@@ -4,18 +4,6 @@
 
 O Nimbo mostra as fotos e vídeos do aparelho e envia tudo, em qualidade original, para um chat privado seu no Telegram, usando um bot criado por você. Sem servidor de terceiros, sem conta, sem mensalidade: os arquivos ficam no seu Telegram e o app só guarda no aparelho a lista do que já foi enviado.
 
-## O que ele faz
-
-- **Fotos:** galeria do aparelho agrupada por dia (Hoje, Ontem…), com seleção por toque longo e gesto de pinça para aumentar ou diminuir as miniaturas.
-- **Álbuns:** as pastas do aparelho, com capa e quantidade de itens.
-- **Nuvem:** tudo que já foi enviado, com miniatura. Dá para abrir, salvar de volta no aparelho ou mandar para a lixeira.
-- **Lixeira:** restaurar ou excluir definitivamente (apaga também a mensagem no Telegram). Os itens saem sozinhos depois de 30 dias.
-- **Backup manual e automático:** envie itens selecionados, "tudo que falta" ou deixe o backup automático mandar as fotos novas em segundo plano (com opção de só Wi‑Fi).
-- **Vídeos grandes:** arquivos acima de 19 MB são enviados em partes e remontados ao restaurar. Limite de 4 GB por arquivo.
-- **Compactar vídeos (opcional):** reduz vídeos acima de 10 MB antes do envio (1080p, 720p ou 480p). O original no aparelho não é alterado.
-- **Material You:** usa as cores do seu papel de parede no Android 12 ou mais novo, com tema claro (branco gelo) e escuro (preto neutro) como alternativa.
-- **Idiomas:** português (padrão) e inglês.
-
 ## Instalação
 
 1. Abra a aba **Releases** deste repositório e baixe o arquivo `app-release.apk` da versão mais recente.
