@@ -20,8 +20,7 @@ class Prefs(context: Context) {
         themeMode = sp.getString("theme", "system") ?: "system",
         dynamicColor = sp.getBoolean("dynamic", true),
         columns = sp.getInt("cols", 4),
-        compressVideos = sp.getBoolean("cmp", false),
-        compressLevel = sp.getString("cmp_level", "medium") ?: "medium"
+        compressVideos = sp.getBoolean("cmp", true)
     )
 
     fun update(block: (AppSettings) -> AppSettings) {
@@ -36,7 +35,6 @@ class Prefs(context: Context) {
             .putBoolean("dynamic", n.dynamicColor)
             .putInt("cols", n.columns)
             .putBoolean("cmp", n.compressVideos)
-            .putString("cmp_level", n.compressLevel)
             .apply()
         _state.value = n
     }

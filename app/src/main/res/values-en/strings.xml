@@ -75,15 +75,13 @@
     <string name="about_text">Nimbo: a gallery with Telegram backup. Photos are sent as files, in original quality, to your own chat.</string>
     <string name="cd_backed_up">Already in the cloud</string>
     <string name="cd_play">Play video</string>
-    <string name="cloud_video_note">Cloud video: save it to the device to watch</string>
     <string name="notif_channel">Backup</string>
     <string name="notif_title">Uploading to Telegram</string>
     <string name="notif_done">Backup finished: %1$d uploaded, %2$d with problems</string>
-    <string name="compress_videos">Compress videos before uploading</string>
-    <string name="compress_videos_desc">Shrinks videos above 10 MB. The original on the device is untouched; the cloud keeps the compressed version.</string>
-    <string name="compress_high">High (1080p)</string>
-    <string name="compress_medium">Medium (720p)</string>
-    <string name="compress_low">Low (480p)</string>
+    <string name="compress_videos">Save space on videos</string>
+    <string name="compress_videos_desc">Large videos (above 50 MB) are compressed before uploading, with good quality. The original stays on the device.</string>
     <string name="action_backup">Back up</string>
     <string name="credits">Credits: created by LKZZZ14, built with Claude (Anthropic). Tip: pinch the gallery to change the photo size.</string>
+    <string name="msg_preparing">Preparing the video…</string>
+    <string name="msg_play_failed">Could not open the video (network error or file removed from Telegram)</string>
 </resources>

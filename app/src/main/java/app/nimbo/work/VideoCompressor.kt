@@ -3,6 +3,7 @@
 package app.nimbo.work
 
 import android.content.Context
+import android.media.MediaCodecList
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Handler
@@ -27,7 +28,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.coroutines.resume
 
-/** Recodifica o vídeo em H.264 com resolução/bitrate menores. Devolve null se algo falhar. */
+/** Recodifica o vídeo (H.265 quando o aparelho suporta, senão H.264), até 1080p. Devolve null se falhar. */
 object VideoCompressor {
 
     private data class Size2(val w: Int, val h: Int)
@@ -47,17 +48,26 @@ object VideoCompressor {
         }
     }
 
-    suspend fun compress(ctx: Context, uri: Uri, level: String): File? {
-        val shortSide: Int
-        val bitrate: Int
-        when (level) {
-            "high" -> { shortSide = 1080; bitrate = 6_000_000 }
-            "low" -> { shortSide = 480; bitrate = 1_200_000 }
-            else -> { shortSide = 720; bitrate = 2_500_000 }
+    private fun hevcSupported(): Boolean = try {
+        MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.any { info ->
+            info.isEncoder && info.supportedTypes.any { it.equals("video/hevc", ignoreCase = true) }
         }
+    } catch (e: Exception) {
+        false
+    }
+
+    suspend fun compress(ctx: Context, uri: Uri): File? {
         val size = withContext(Dispatchers.IO) { displaySize(ctx, uri) } ?: return null
+        val hevc = hevcSupported()
         val portrait = size.h >= size.w
-        val targetH = if (portrait) shortSide * 16 / 9 else shortSide
+        val maxShort = 1080
+        val targetShort = minOf(size.w, size.h, maxShort)
+        val bitrate = if (targetShort > 720) {
+            if (hevc) 3_500_000 else 6_000_000
+        } else {
+            if (hevc) 2_000_000 else 3_500_000
+        }
+        val targetH = if (portrait) maxShort * 16 / 9 else maxShort
         val videoEffects: List<Effect> =
             if (size.h > targetH) listOf(Presentation.createForHeight(targetH)) else emptyList()
         val out = File(ctx.cacheDir, "cmp_${System.nanoTime()}.mp4")
@@ -67,7 +77,7 @@ object VideoCompressor {
             withContext(Dispatchers.Main) {
                 suspendCancellableCoroutine<Boolean> { cont ->
                     val transformer = Transformer.Builder(app)
-                        .setVideoMimeType(MimeTypes.VIDEO_H264)
+                        .setVideoMimeType(if (hevc) MimeTypes.VIDEO_H265 else MimeTypes.VIDEO_H264)
                         .setEncoderFactory(
                             DefaultEncoderFactory.Builder(app)
                                 .setRequestedVideoEncoderSettings(

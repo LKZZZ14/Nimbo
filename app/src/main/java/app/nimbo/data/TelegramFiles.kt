@@ -57,9 +57,11 @@ object TelegramFiles {
             get(item.fileId)
         } else {
             val out = File(dir, "asm_${item.id}")
+            val tmp = File(dir, "asm_${item.id}.tmp")
+            if (out.exists() && out.length() > 0) return@withContext out
             try {
                 var ok = true
-                out.outputStream().use { o ->
+                tmp.outputStream().use { o ->
                     for (pid in ids) {
                         val part = get(pid)
                         if (part == null) {
@@ -69,18 +71,18 @@ object TelegramFiles {
                         part.inputStream().use { it.copyTo(o) }
                     }
                 }
-                if (ok) {
+                if (ok && tmp.renameTo(out)) {
                     ids.forEach { cacheFile(it).delete() }
                     out
                 } else {
-                    out.delete()
+                    tmp.delete()
                     null
                 }
             } catch (e: CancellationException) {
-                out.delete()
+                tmp.delete()
                 throw e
             } catch (e: Exception) {
-                out.delete()
+                tmp.delete()
                 null
             }
         }

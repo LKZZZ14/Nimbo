@@ -42,7 +42,7 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         const val KEY_ERROR = "error"
         const val MAX_UPLOAD_BYTES = 4L * 1024 * 1024 * 1024
         const val PART_SIZE = 19L * 1024 * 1024
-        const val COMPRESS_MIN_BYTES = 10L * 1024 * 1024
+        const val COMPRESS_MIN_BYTES = 50L * 1024 * 1024
         const val NOTIF_PROGRESS = 1001
         const val NOTIF_DONE = 1002
     }
@@ -146,7 +146,7 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         var tmp: File? = null
         try {
             if (s.compressVideos && m.isVideo && origSize > COMPRESS_MIN_BYTES) {
-                val c = VideoCompressor.compress(applicationContext, m.uri, s.compressLevel)
+                val c = VideoCompressor.compress(applicationContext, m.uri)
                 if (c != null && c.length() > 0 && c.length() < origSize) tmp = c else c?.delete()
             }
             val src = tmp

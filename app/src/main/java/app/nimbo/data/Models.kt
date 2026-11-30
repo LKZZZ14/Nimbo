@@ -31,8 +31,7 @@ data class AppSettings(
     val themeMode: String = "system",
     val dynamicColor: Boolean = true,
     val columns: Int = 4,
-    val compressVideos: Boolean = false,
-    val compressLevel: String = "medium"
+    val compressVideos: Boolean = true
 ) {
     val configured: Boolean get() = botToken.isNotBlank() && chatId.isNotBlank()
 }

@@ -149,24 +149,6 @@ fun SettingsScreen(vm: MainViewModel, onOpenTrash: () -> Unit, onTab: (String) -
                     checked = s.compressVideos,
                     onChange = vm::setCompressVideos
                 )
-                if (s.compressVideos) {
-                    Row(
-                        Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        listOf(
-                            "high" to R.string.compress_high,
-                            "medium" to R.string.compress_medium,
-                            "low" to R.string.compress_low
-                        ).forEach { (level, label) ->
-                            FilterChip(
-                                selected = s.compressLevel == level,
-                                onClick = { vm.setCompressLevel(level) },
-                                label = { Text(stringResource(label)) }
-                            )
-                        }
-                    }
-                }
                 FilledTonalButton(onClick = vm::uploadAllPending, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.btn_backup_all))
                 }

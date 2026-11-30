@@ -1,12 +1,14 @@
 package app.nimbo.ui
 
 import android.app.Application
+import android.content.Intent
 import android.database.ContentObserver
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
 import androidx.annotation.StringRes
+import androidx.core.content.FileProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -270,6 +272,27 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun playCloud(item: BackupItem) {
+        viewModelScope.launch {
+            say(R.string.msg_preparing)
+            val f = TelegramFiles.assemble(item)
+            if (f == null) {
+                say(R.string.msg_play_failed)
+                return@launch
+            }
+            try {
+                val uri = FileProvider.getUriForFile(app, app.packageName + ".files", f)
+                val intent = Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, item.mime.ifBlank { "video/mp4" })
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                app.startActivity(intent)
+            } catch (e: Exception) {
+                say(R.string.msg_play_failed)
+            }
+        }
+    }
+
     // ---- ajustes ----
     fun saveAndTest(token: String, chat: String) {
         val t = token.trim()
@@ -337,5 +360,4 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
     fun setDynamicColor(value: Boolean) = prefs.update { it.copy(dynamicColor = value) }
     fun setColumns(n: Int) = prefs.update { it.copy(columns = n) }
     fun setCompressVideos(v: Boolean) = prefs.update { it.copy(compressVideos = v) }
-    fun setCompressLevel(l: String) = prefs.update { it.copy(compressLevel = l) }
 }

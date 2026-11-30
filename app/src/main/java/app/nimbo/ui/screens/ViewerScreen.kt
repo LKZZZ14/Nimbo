@@ -212,12 +212,17 @@ fun ViewerScreen(
                             )
                         }
                         if (c.isVideo) {
-                            Text(
-                                stringResource(R.string.cloud_video_note),
-                                color = Color.White,
-                                style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp)
-                            )
+                            IconButton(
+                                onClick = { vm.playCloud(c) },
+                                modifier = Modifier.align(Alignment.Center).size(88.dp)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.PlayCircle,
+                                    stringResource(R.string.cd_play),
+                                    tint = Color.White,
+                                    modifier = Modifier.size(72.dp)
+                                )
+                            }
                         }
                     }
                 }
