@@ -7,7 +7,8 @@ O Nimbo não é uma galeria: ele guarda suas fotos e vídeos num chat privado se
 ## O que ele faz
 
 - **Backup automático:** as fotos e vídeos novos são enviados em segundo plano (com opção de só Wi‑Fi). Também há o botão "Fazer backup agora" quando sobra algo pendente.
-- **Tela inicial = sua nuvem:** tudo que já tem backup, agrupado por dia (Hoje, Ontem…), com gesto de pinça para aumentar ou diminuir as miniaturas.
+- **Aba Fotos:** as fotos e vídeos do aparelho, por dia, para você escolher o que enviar (toque longo para selecionar; abrindo uma foto há o botão "Fazer backup"). Um ícone de nuvem marca o que já está protegido.
+- **Aba Nuvem:** só o que já tem backup, agrupado por dia (Hoje, Ontem…). Gesto de pinça nas duas grades para aumentar ou diminuir as miniaturas.
 - **Salvar no aparelho:** baixa de volta (arquivos de até 20 MB, limite do bot do Telegram; vídeos maiores abrem no próprio Telegram).
 - **Remover da nuvem:** apaga a foto do Telegram e do app, com confirmação. A cópia do aparelho não é mexida e não é enviada de novo.
 - **Pastas do backup:** em Ajustes, escolha quais pastas entram (câmera, downloads, etc.). Por padrão, todas.
@@ -52,7 +53,7 @@ Você precisa de três coisas: um **bot**, um **chat** onde ele possa postar e o
 2. Cole o **token** no campo "Token do bot".
 3. Toque em **Detectar chat**. O app mostra o chat encontrado; toque nele para preencher o **ID do chat**. (Em grupos, o ID é um número negativo, como `-1001234567890`.)
 4. Toque em **Salvar e testar**. Se tudo deu certo, o bot manda uma mensagem de teste no chat e o app confirma.
-5. Pronto. Ligue o **Backup automático** em Ajustes ou toque em **Fazer backup agora** na tela inicial.
+5. Pronto. Ligue o **Backup automático** em Ajustes, toque em **Fazer backup agora** ou escolha fotos na aba **Fotos**.
 
 > Se "Detectar chat" não achar nada: confirme que o bot está no grupo, envie de novo `/start@seubot` no grupo e tente outra vez. O Telegram só entrega ao app as mensagens das últimas 24 horas.
 
