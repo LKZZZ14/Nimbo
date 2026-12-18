@@ -50,7 +50,12 @@ import kotlinx.coroutines.withContext
 
 class UiMessage(@StringRes val res: Int, val args: List<Any> = emptyList())
 
-class ViewerState(val items: List<BackupItem>, val index: Int)
+sealed interface ViewerState {
+    val index: Int
+
+    class Local(val items: List<DeviceMedia>, override val index: Int) : ViewerState
+    class Cloud(val items: List<BackupItem>, override val index: Int) : ViewerState
+}
 
 class MainViewModel(private val app: Application) : AndroidViewModel(app) {
     private val dao = Graph.dao
@@ -64,6 +69,11 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
     private val _device = MutableStateFlow<List<DeviceMedia>>(emptyList())
     val device: StateFlow<List<DeviceMedia>> = _device.asStateFlow()
 
+    val deviceGroups: StateFlow<List<DayGroup<DeviceMedia>>> = _device
+        .map { list -> groupByDay(app, list) { it.date } }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
     /** Pastas do aparelho (para escolher o que entra no backup). */
     val folders: StateFlow<List<AlbumInfo>> = _device
         .map { list ->
@@ -74,7 +84,7 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    private val backedUp: StateFlow<Set<Long>> = dao.observeLocalIds()
+    val backedUp: StateFlow<Set<Long>> = dao.observeLocalIds()
         .map { ids -> ids.toSet() }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
@@ -165,11 +175,26 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     // ---- visualizador ----
+    fun openLocal(items: List<DeviceMedia>, index: Int) {
+        viewer = ViewerState.Local(items, index)
+    }
+
     fun openCloud(items: List<BackupItem>, index: Int) {
-        viewer = ViewerState(items, index)
+        viewer = ViewerState.Cloud(items, index)
     }
 
     // ---- envio ----
+    /** Envia as fotos e vídeos escolhidos (também as de pastas desligadas ou removidas antes). */
+    fun uploadSelected(ids: Set<Long>) {
+        if (!prefs.current.configured) {
+            say(R.string.msg_need_setup)
+            return
+        }
+        prefs.update { it.copy(skippedIds = it.skippedIds - ids) }
+        Scheduler.enqueueSelected(app, ids.toLongArray())
+        say(R.string.msg_upload_queued, ids.size)
+    }
+
     fun uploadAllPending() {
         if (!prefs.current.configured) {
             say(R.string.msg_need_setup)

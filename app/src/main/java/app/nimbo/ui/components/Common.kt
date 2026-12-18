@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
@@ -50,6 +51,7 @@ import app.nimbo.ui.theme.Cut
 class Tab(val route: String, @StringRes val label: Int, val icon: ImageVector)
 
 val Tabs = listOf(
+    Tab("photos", R.string.tab_photos, Icons.Rounded.PhotoLibrary),
     Tab("cloud", R.string.tab_cloud, Icons.Rounded.Cloud),
     Tab("settings", R.string.title_settings, Icons.Rounded.Settings)
 )
@@ -78,7 +80,7 @@ fun NimboBottomBar(current: String, onNavigate: (String) -> Unit) {
                     val selected = current == t.route
                     Column(
                         modifier = Modifier
-                            .width(92.dp)
+                            .width(84.dp)
                             .clip(Cut(20.dp))
                             .clickable { onNavigate(t.route) }
                             .padding(vertical = 4.dp),

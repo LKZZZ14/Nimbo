@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Nimbo</string>
-    <string name="tab_cloud">Backup</string>
+    <string name="tab_cloud">Cloud</string>
     <string name="today">Today</string>
     <string name="yesterday">Yesterday</string>
     <string name="title_settings">Settings</string>
@@ -71,4 +71,9 @@
     <string name="notif_done">Backup finished: %1$d uploaded, %2$d with problems</string>
     <string name="msg_preparing">Preparing the video…</string>
     <string name="msg_play_failed">Could not open the video (network error or file removed from Telegram)</string>
+    <string name="tab_photos">Photos</string>
+    <string name="action_upload">Upload to cloud</string>
+    <string name="action_backup">Back up</string>
+    <string name="empty_photos">No photos or videos found</string>
+    <string name="msg_upload_queued">Uploading %1$d items in the background</string>
 </resources>

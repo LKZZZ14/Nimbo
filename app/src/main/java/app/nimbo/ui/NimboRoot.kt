@@ -37,13 +37,14 @@ import androidx.navigation.compose.rememberNavController
 import app.nimbo.data.Perms
 import app.nimbo.ui.screens.CloudScreen
 import app.nimbo.ui.screens.FoldersScreen
+import app.nimbo.ui.screens.PhotosScreen
 import app.nimbo.ui.screens.PermissionScreen
 import app.nimbo.ui.screens.SettingsScreen
 import app.nimbo.ui.screens.ViewerScreen
 import app.nimbo.ui.theme.NimboTheme
 import app.nimbo.ui.theme.isDark
 
-private val TAB_ROUTES = setOf("cloud", "settings")
+private val TAB_ROUTES = setOf("photos", "cloud", "settings")
 
 @Composable
 fun NimboRoot(vm: MainViewModel = viewModel()) {
@@ -115,6 +116,9 @@ private fun AppContent(vm: MainViewModel) {
             popEnterTransition = { fadeIn(tween(160)) },
             popExitTransition = { fadeOut(tween(120)) }
         ) {
+            composable("photos") {
+                PhotosScreen(vm, openViewer, openSettings, goTab)
+            }
             composable("cloud") {
                 CloudScreen(
                     vm,

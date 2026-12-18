@@ -33,6 +33,8 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
 
     companion object {
         const val KEY_MODE = "mode"
+        const val KEY_IDS = "ids"
+        const val MODE_SELECTED = "selected"
         const val MODE_ALL = "all"
         const val MODE_AUTO = "auto"
         const val KEY_DONE = "done"
@@ -86,13 +88,16 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
 
     private suspend fun process(settings: AppSettings): Result {
         val mode = inputData.getString(KEY_MODE) ?: MODE_ALL
+        val chosen: Set<Long> = inputData.getLongArray(KEY_IDS)?.toHashSet() ?: emptySet()
         val all = Graph.media.load()
         val backed = Graph.dao.allLocalIds().toHashSet()
         val pending = all.filter {
-            it.id !in backed &&
-                it.id !in settings.skippedIds &&
-                it.bucketId !in settings.excludedBuckets &&
-                (mode != MODE_AUTO || it.dateAddedMs >= settings.autoSince)
+            it.id !in backed && when (mode) {
+                MODE_SELECTED -> it.id in chosen // escolha manual: vale mesmo em pasta desligada
+                MODE_AUTO -> it.id !in settings.skippedIds && it.bucketId !in settings.excludedBuckets &&
+                    it.dateAddedMs >= settings.autoSince
+                else -> it.id !in settings.skippedIds && it.bucketId !in settings.excludedBuckets
+            }
         }
         if (pending.isEmpty()) return Result.success()
 
