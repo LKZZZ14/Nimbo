@@ -50,17 +50,11 @@ import kotlinx.coroutines.withContext
 
 class UiMessage(@StringRes val res: Int, val args: List<Any> = emptyList())
 
-sealed interface ViewerState {
-    val index: Int
-
-    class Local(val items: List<DeviceMedia>, override val index: Int) : ViewerState
-    class Cloud(val items: List<BackupItem>, override val index: Int) : ViewerState
-}
+class ViewerState(val items: List<BackupItem>, val index: Int)
 
 class MainViewModel(private val app: Application) : AndroidViewModel(app) {
     private val dao = Graph.dao
     private val prefs = Graph.prefs
-    private val trashDays = 30L
 
     val settings: StateFlow<AppSettings> = prefs.state
 
@@ -70,38 +64,33 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
     private val _device = MutableStateFlow<List<DeviceMedia>>(emptyList())
     val device: StateFlow<List<DeviceMedia>> = _device.asStateFlow()
 
-    val deviceGroups: StateFlow<List<DayGroup<DeviceMedia>>> = _device
-        .map { list -> groupByDay(app, list) { it.date } }
-        .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-
-    val albums: StateFlow<List<AlbumInfo>> = _device
+    /** Pastas do aparelho (para escolher o que entra no backup). */
+    val folders: StateFlow<List<AlbumInfo>> = _device
         .map { list ->
             list.groupBy { it.bucketId }
                 .map { (id, l) -> AlbumInfo(id, l.first().bucketName, l.size, l.first()) }
-                .sortedByDescending { it.cover.date }
+                .sortedBy { it.name.lowercase() }
         }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    val backedUp: StateFlow<Set<Long>> = dao.observeLocalIds()
+    private val backedUp: StateFlow<Set<Long>> = dao.observeLocalIds()
         .map { ids -> ids.toSet() }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
+    /** Quantos itens do aparelho ainda esperam backup. */
+    val pendingCount: StateFlow<Int> = combine(_device, backedUp, prefs.state) { dev, backed, st ->
+        dev.count { it.id !in backed && it.id !in st.skippedIds && it.bucketId !in st.excludedBuckets }
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, 0)
 
     val cloud: StateFlow<List<BackupItem>> = dao.observeCloud()
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val cloudGroups: StateFlow<List<DayGroup<BackupItem>>> = dao.observeCloud()
         .map { list -> groupByDay(app, list) { it.dateTaken } }
-        .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-
-    val trash: StateFlow<List<BackupItem>> = dao.observeTrash()
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-
-    val trashGroups: StateFlow<List<DayGroup<BackupItem>>> = dao.observeTrash()
-        .map { list -> groupByDay(app, list) { it.trashedAt ?: it.dateTaken } }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
@@ -149,8 +138,9 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
         app.contentResolver.registerContentObserver(MediaStore.Files.getContentUri("external"), true, observer)
         refresh()
         viewModelScope.launch(Dispatchers.IO) {
-            val old = dao.expiredTrash(System.currentTimeMillis() - trashDays * 24L * 3600L * 1000L)
-            if (old.isNotEmpty()) purge(old)
+            // a lixeira foi removida: o que estava nela de versões antigas vai embora de vez
+            val old = dao.expiredTrash(Long.MAX_VALUE)
+            if (old.isNotEmpty()) removeItems(old)
         }
     }
 
@@ -175,24 +165,11 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     // ---- visualizador ----
-    fun openLocal(items: List<DeviceMedia>, index: Int) {
-        viewer = ViewerState.Local(items, index)
-    }
-
     fun openCloud(items: List<BackupItem>, index: Int) {
-        viewer = ViewerState.Cloud(items, index)
+        viewer = ViewerState(items, index)
     }
 
     // ---- envio ----
-    fun uploadSelected(ids: Set<Long>) {
-        if (!prefs.current.configured) {
-            say(R.string.msg_need_setup)
-            return
-        }
-        Scheduler.enqueueSelected(app, ids.toLongArray())
-        say(R.string.msg_upload_queued, ids.size)
-    }
-
     fun uploadAllPending() {
         if (!prefs.current.configured) {
             say(R.string.msg_need_setup)
@@ -206,41 +183,30 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
         WorkManager.getInstance(app).pruneWork()
     }
 
-    // ---- nuvem e lixeira ----
-    fun trashCloud(ids: Set<Long>) {
-        viewModelScope.launch {
-            val now = System.currentTimeMillis()
-            ids.toList().chunked(500).forEach { dao.setTrashed(it, now) }
-            say(R.string.msg_trashed, ids.size)
+    // ---- pastas do backup ----
+    fun setFolderIncluded(id: Long, included: Boolean) {
+        prefs.update {
+            it.copy(excludedBuckets = if (included) it.excludedBuckets - id else it.excludedBuckets + id)
         }
     }
 
-    fun restore(ids: Set<Long>) {
-        viewModelScope.launch {
-            ids.toList().chunked(500).forEach { dao.setTrashed(it, null) }
-            say(R.string.msg_restored, ids.size)
-        }
-    }
-
-    fun deleteForever(ids: Set<Long>) {
+    // ---- nuvem ----
+    /** Apaga do Telegram e do app. O item não volta a ser enviado, mesmo que a foto continue no aparelho. */
+    fun removeFromCloud(ids: Set<Long>) {
         viewModelScope.launch(Dispatchers.IO) {
             val items = ids.toList().chunked(500).flatMap { dao.getByIds(it) }
-            purge(items)
+            removeItems(items)
         }
     }
 
-    fun emptyTrash() {
-        viewModelScope.launch(Dispatchers.IO) { purge(trash.value) }
-    }
-
-    private suspend fun purge(items: List<BackupItem>) {
+    private suspend fun removeItems(items: List<BackupItem>) {
         val token = prefs.current.botToken
         var tgFail = 0
         for (item in items) {
-            val ids = item.partMessageIds?.split(",")?.mapNotNull { it.toLongOrNull() }
+            val mids = item.partMessageIds?.split(",")?.mapNotNull { it.toLongOrNull() }
                 ?: listOf(item.messageId)
             var allOk = token.isNotBlank()
-            for (mid in ids) {
+            for (mid in mids) {
                 val ok = try {
                     token.isNotBlank() && Graph.telegram.deleteMessage(token, item.chatId, mid)
                 } catch (e: Exception) {
@@ -250,15 +216,22 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
             }
             if (!allOk) tgFail++
         }
+        val localIds = items.map { it.localId }.toSet()
+        prefs.update { it.copy(skippedIds = it.skippedIds + localIds) }
         items.map { it.id }.chunked(500).forEach { dao.deleteByIds(it) }
-        if (tgFail > 0) say(R.string.msg_delete_tg_failed, items.size, tgFail) else say(R.string.msg_deleted, items.size)
+        if (tgFail > 0) say(R.string.msg_remove_tg_failed, items.size, tgFail) else say(R.string.msg_removed, items.size)
     }
 
     fun saveToDevice(items: List<BackupItem>) {
         viewModelScope.launch {
             var ok = 0
             var fail = 0
+            var tooBig = 0
             for (item in items) {
+                if (!canDownload(item)) {
+                    tooBig++
+                    continue
+                }
                 val f = TelegramFiles.assemble(item)
                 val saved = f != null && withContext(Dispatchers.IO) {
                     Graph.media.saveToDevice(f, item.name, item.mime, item.isVideo, item.dateTaken)
@@ -269,10 +242,32 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
             refresh()
             if (ok > 0) say(R.string.msg_saved_device, ok)
             if (fail > 0) say(R.string.msg_save_failed, fail)
+            if (tooBig > 0) say(R.string.msg_too_big, tooBig)
+        }
+    }
+
+    /** O bot só baixa arquivos de até 20 MB (itens de versões antigas em partes também funcionam). */
+    fun canDownload(item: BackupItem): Boolean = item.partFileIds != null || item.size <= DOWNLOAD_LIMIT
+
+    fun openInTelegram(item: BackupItem) {
+        val chat = item.chatId
+        if (!chat.startsWith("-100")) {
+            say(R.string.msg_open_telegram)
+            return
+        }
+        try {
+            val link = "tg://privatepost?channel=${chat.removePrefix("-100")}&post=${item.messageId}"
+            app.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (e: Exception) {
+            say(R.string.msg_open_telegram)
         }
     }
 
     fun playCloud(item: BackupItem) {
+        if (!canDownload(item)) {
+            openInTelegram(item)
+            return
+        }
         viewModelScope.launch {
             say(R.string.msg_preparing)
             val f = TelegramFiles.assemble(item)
@@ -357,7 +352,9 @@ class MainViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     fun setThemeMode(mode: String) = prefs.update { it.copy(themeMode = mode) }
-    fun setDynamicColor(value: Boolean) = prefs.update { it.copy(dynamicColor = value) }
     fun setColumns(n: Int) = prefs.update { it.copy(columns = n) }
-    fun setCompressVideos(v: Boolean) = prefs.update { it.copy(compressVideos = v) }
+
+    companion object {
+        const val DOWNLOAD_LIMIT = 20_000_000L
+    }
 }

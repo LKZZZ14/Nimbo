@@ -35,6 +35,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.RectangleShape
+import app.nimbo.ui.theme.Cut
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -142,7 +144,7 @@ fun MediaCell(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(if (selected) 10.dp else 0.dp)
-                .clip(RoundedCornerShape(if (selected) 12.dp else 0.dp))
+                .clip(if (selected) Cut(14.dp) else RectangleShape)
         ) {
             thumb()
             if (isVideo) {

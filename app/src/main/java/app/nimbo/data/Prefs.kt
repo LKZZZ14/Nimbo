@@ -18,9 +18,11 @@ class Prefs(context: Context) {
         wifiOnly = sp.getBoolean("wifi", true),
         autoSince = sp.getLong("auto_since", 0L),
         themeMode = sp.getString("theme", "system") ?: "system",
-        dynamicColor = sp.getBoolean("dynamic", true),
         columns = sp.getInt("cols", 4),
-        compressVideos = sp.getBoolean("cmp", true)
+        excludedBuckets = (sp.getStringSet("excluded", emptySet()) ?: emptySet())
+            .mapNotNull { it.toLongOrNull() }.toSet(),
+        skippedIds = (sp.getStringSet("skipped", emptySet()) ?: emptySet())
+            .mapNotNull { it.toLongOrNull() }.toSet()
     )
 
     fun update(block: (AppSettings) -> AppSettings) {
@@ -32,9 +34,9 @@ class Prefs(context: Context) {
             .putBoolean("wifi", n.wifiOnly)
             .putLong("auto_since", n.autoSince)
             .putString("theme", n.themeMode)
-            .putBoolean("dynamic", n.dynamicColor)
             .putInt("cols", n.columns)
-            .putBoolean("cmp", n.compressVideos)
+            .putStringSet("excluded", n.excludedBuckets.map { it.toString() }.toSet())
+            .putStringSet("skipped", n.skippedIds.map { it.toString() }.toSet())
             .apply()
         _state.value = n
     }

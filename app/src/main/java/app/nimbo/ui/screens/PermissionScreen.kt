@@ -44,6 +44,6 @@ fun PermissionScreen(onRequest: () -> Unit) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
         )
-        Button(onClick = onRequest) { Text(stringResource(R.string.perm_button)) }
+        Button(onClick = onRequest, shape = app.nimbo.ui.theme.ButtonShape) { Text(stringResource(R.string.perm_button)) }
     }
 }

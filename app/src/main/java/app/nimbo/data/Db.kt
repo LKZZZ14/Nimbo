@@ -36,9 +36,6 @@ interface BackupDao {
     @Query("SELECT * FROM backups WHERE trashedAt IS NULL ORDER BY dateTaken DESC")
     fun observeCloud(): Flow<List<BackupItem>>
 
-    @Query("SELECT * FROM backups WHERE trashedAt IS NOT NULL ORDER BY trashedAt DESC")
-    fun observeTrash(): Flow<List<BackupItem>>
-
     @Query("SELECT localId FROM backups")
     fun observeLocalIds(): Flow<List<Long>>
 
@@ -50,9 +47,6 @@ interface BackupDao {
 
     @Insert
     suspend fun insert(item: BackupItem): Long
-
-    @Query("UPDATE backups SET trashedAt = :ts WHERE id IN (:ids)")
-    suspend fun setTrashed(ids: List<Long>, ts: Long?)
 
     @Query("SELECT * FROM backups WHERE id IN (:ids)")
     suspend fun getByIds(ids: List<Long>): List<BackupItem>

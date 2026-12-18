@@ -28,7 +28,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.coroutines.resume
 
-/** Recodifica o vídeo (H.265 quando o aparelho suporta, senão H.264), até 1080p. Devolve null se falhar. */
+/** Compactação automática de vídeos grandes para caberem no limite de envio do Telegram. */
 object VideoCompressor {
 
     private data class Size2(val w: Int, val h: Int)
@@ -56,20 +56,47 @@ object VideoCompressor {
         false
     }
 
-    suspend fun compress(ctx: Context, uri: Uri): File? {
+    private fun durationMs(ctx: Context, uri: Uri): Long {
+        val r = MediaMetadataRetriever()
+        return try {
+            r.setDataSource(ctx, uri)
+            r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+        } catch (e: Exception) {
+            0L
+        } finally {
+            r.release()
+        }
+    }
+
+    private const val AUDIO_BPS = 192_000L
+    private const val MIN_VIDEO_BPS = 150_000L
+
+    /**
+     * Recodifica o vídeo para caber em [targetBytes] (taxa calculada pela duração).
+     * Usa H.265 quando o aparelho suporta, senão H.264. Devolve null se não der para caber.
+     */
+    suspend fun compress(ctx: Context, uri: Uri, targetBytes: Long): File? {
         val size = withContext(Dispatchers.IO) { displaySize(ctx, uri) } ?: return null
+        val durMs = withContext(Dispatchers.IO) { durationMs(ctx, uri) }
+        if (durMs <= 0L) return null
         val hevc = hevcSupported()
         val portrait = size.h >= size.w
-        val maxShort = 1080
-        val targetShort = minOf(size.w, size.h, maxShort)
-        val bitrate = if (targetShort > 720) {
-            if (hevc) 3_500_000 else 6_000_000
-        } else {
-            if (hevc) 2_000_000 else 3_500_000
+        val videoBps = targetBytes * 8L * 1000L / durMs - AUDIO_BPS
+        if (videoBps < MIN_VIDEO_BPS) return null
+        val maxBps = if (hevc) 4_000_000L else 7_000_000L
+        val bitrate = minOf(videoBps, maxBps).toInt()
+        val maxShort = when {
+            bitrate >= 2_500_000 -> 1080
+            bitrate >= 1_000_000 -> 720
+            else -> 480
         }
-        val targetH = if (portrait) maxShort * 16 / 9 else maxShort
+        val targetH = if (portrait) (size.h.toLong() * maxShort / size.w).toInt() else maxShort
         val videoEffects: List<Effect> =
-            if (size.h > targetH) listOf(Presentation.createForHeight(targetH)) else emptyList()
+            if (minOf(size.w, size.h) > maxShort) {
+                listOf(Presentation.createForHeight(targetH))
+            } else {
+                emptyList()
+            }
         val out = File(ctx.cacheDir, "cmp_${System.nanoTime()}.mp4")
         val app = ctx.applicationContext
 

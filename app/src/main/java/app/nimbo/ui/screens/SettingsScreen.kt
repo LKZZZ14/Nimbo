@@ -1,6 +1,5 @@
 package app.nimbo.ui.screens
 
-import android.os.Build
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,7 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AssistChip
@@ -53,10 +52,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.nimbo.R
 import app.nimbo.ui.MainViewModel
 import app.nimbo.ui.components.NimboBottomBar
+import app.nimbo.ui.theme.ButtonShape
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(vm: MainViewModel, onOpenTrash: () -> Unit, onTab: (String) -> Unit) {
+fun SettingsScreen(vm: MainViewModel, onOpenFolders: () -> Unit, onTab: (String) -> Unit) {
     val s by vm.settings.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     val detected by vm.detected.collectAsStateWithLifecycle()
@@ -91,6 +91,7 @@ fun SettingsScreen(vm: MainViewModel, onOpenTrash: () -> Unit, onTab: (String) -
                     onValueChange = { token = it },
                     label = { Text(stringResource(R.string.field_token)) },
                     singleLine = true,
+                    shape = ButtonShape,
                     visualTransformation = if (showToken) VisualTransformation.None else PasswordVisualTransformation(),
                     trailingIcon = {
                         IconButton(onClick = { showToken = !showToken }) {
@@ -107,20 +108,22 @@ fun SettingsScreen(vm: MainViewModel, onOpenTrash: () -> Unit, onTab: (String) -
                     onValueChange = { chat = it },
                     label = { Text(stringResource(R.string.field_chat)) },
                     singleLine = true,
+                    shape = ButtonShape,
                     modifier = Modifier.fillMaxWidth()
                 )
                 detected.forEach { c ->
                     AssistChip(
                         onClick = { chat = c.id },
+                        shape = ButtonShape,
                         label = { Text("${c.title} (${c.id})") }
                     )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    FilledTonalButton(onClick = { vm.detectChats(token) }, enabled = !busy) {
+                    FilledTonalButton(onClick = { vm.detectChats(token) }, enabled = !busy, shape = ButtonShape) {
                         Text(stringResource(R.string.btn_detect))
                     }
                     Spacer(Modifier.width(8.dp))
-                    Button(onClick = { vm.saveAndTest(token, chat) }, enabled = !busy) {
+                    Button(onClick = { vm.saveAndTest(token, chat) }, enabled = !busy, shape = ButtonShape) {
                         Text(stringResource(R.string.btn_save_test))
                     }
                     if (busy) {
@@ -143,13 +146,12 @@ fun SettingsScreen(vm: MainViewModel, onOpenTrash: () -> Unit, onTab: (String) -
                     checked = s.wifiOnly,
                     onChange = vm::setWifiOnly
                 )
-                SwitchRow(
-                    title = stringResource(R.string.compress_videos),
-                    subtitle = stringResource(R.string.compress_videos_desc),
-                    checked = s.compressVideos,
-                    onChange = vm::setCompressVideos
-                )
-                FilledTonalButton(onClick = vm::uploadAllPending, modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = onOpenFolders, modifier = Modifier.fillMaxWidth(), shape = ButtonShape) {
+                    Icon(Icons.Rounded.Folder, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.btn_folders))
+                }
+                FilledTonalButton(onClick = vm::uploadAllPending, modifier = Modifier.fillMaxWidth(), shape = ButtonShape) {
                     Text(stringResource(R.string.btn_backup_all))
                 }
                 Text(
@@ -164,22 +166,16 @@ fun SettingsScreen(vm: MainViewModel, onOpenTrash: () -> Unit, onTab: (String) -
                     listOf(
                         "system" to R.string.theme_system,
                         "light" to R.string.theme_light,
-                        "dark" to R.string.theme_dark
+                        "dark" to R.string.theme_dark,
+                        "black" to R.string.theme_black
                     ).forEach { (mode, label) ->
                         FilterChip(
                             selected = s.themeMode == mode,
                             onClick = { vm.setThemeMode(mode) },
+                            shape = ButtonShape,
                             label = { Text(stringResource(label)) }
                         )
                     }
-                }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    SwitchRow(
-                        title = stringResource(R.string.dynamic_colors),
-                        subtitle = stringResource(R.string.dynamic_desc),
-                        checked = s.dynamicColor,
-                        onChange = vm::setDynamicColor
-                    )
                 }
                 Text(stringResource(R.string.grid_columns), style = MaterialTheme.typography.bodyMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -187,6 +183,7 @@ fun SettingsScreen(vm: MainViewModel, onOpenTrash: () -> Unit, onTab: (String) -
                         FilterChip(
                             selected = s.columns == n,
                             onClick = { vm.setColumns(n) },
+                            shape = ButtonShape,
                             label = { Text(n.toString()) }
                         )
                     }
@@ -194,11 +191,6 @@ fun SettingsScreen(vm: MainViewModel, onOpenTrash: () -> Unit, onTab: (String) -
             }
 
             SectionCard(R.string.settings_about) {
-                OutlinedButton(onClick = onOpenTrash, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Rounded.Delete, null)
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.open_trash))
-                }
                 Text(
                     stringResource(R.string.about_text),
                     style = MaterialTheme.typography.bodySmall,

@@ -33,16 +33,15 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
 
     companion object {
         const val KEY_MODE = "mode"
-        const val KEY_IDS = "ids"
-        const val MODE_SELECTED = "selected"
         const val MODE_ALL = "all"
         const val MODE_AUTO = "auto"
         const val KEY_DONE = "done"
         const val KEY_TOTAL = "total"
         const val KEY_ERROR = "error"
-        const val MAX_UPLOAD_BYTES = 4L * 1024 * 1024 * 1024
-        const val PART_SIZE = 19L * 1024 * 1024
-        const val COMPRESS_MIN_BYTES = 50L * 1024 * 1024
+        /** Limite de envio do bot do Telegram (50 MB) com folga. */
+        const val UPLOAD_LIMIT = 49_000_000L
+        /** Tamanho-alvo ao compactar um vídeo que passa do limite. */
+        const val COMPRESS_TARGET = 44_000_000L
         const val NOTIF_PROGRESS = 1001
         const val NOTIF_DONE = 1002
     }
@@ -87,15 +86,13 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
 
     private suspend fun process(settings: AppSettings): Result {
         val mode = inputData.getString(KEY_MODE) ?: MODE_ALL
-        val ids: Set<Long> = inputData.getLongArray(KEY_IDS)?.toHashSet() ?: emptySet()
         val all = Graph.media.load()
         val backed = Graph.dao.allLocalIds().toHashSet()
         val pending = all.filter {
-            it.id !in backed && when (mode) {
-                MODE_SELECTED -> it.id in ids
-                MODE_AUTO -> it.dateAddedMs >= settings.autoSince
-                else -> true
-            }
+            it.id !in backed &&
+                it.id !in settings.skippedIds &&
+                it.bucketId !in settings.excludedBuckets &&
+                (mode != MODE_AUTO || it.dateAddedMs >= settings.autoSince)
         }
         if (pending.isEmpty()) return Result.success()
 
@@ -117,7 +114,11 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                     // limite do Telegram: ~20 mensagens por minuto em grupos
                     delay(if (isGroup) 3100L else 700L)
                 }
-                Outcome.SKIPPED -> skipped++
+                Outcome.SKIPPED -> {
+                    skipped++
+                    // não tenta de novo: não cabe no limite do Telegram
+                    Graph.prefs.update { it.copy(skippedIds = it.skippedIds + m.id) }
+                }
                 Outcome.FAILED -> failed++
                 Outcome.NETWORK -> {
                     return if (runAttemptCount >= 4) {
@@ -141,77 +142,51 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             return Outcome.FAILED
         }
         val origSize = if (length > 0) length else m.size
-        if (origSize <= 0L || origSize > MAX_UPLOAD_BYTES) return Outcome.SKIPPED
+        if (origSize <= 0L) return Outcome.SKIPPED
 
         var tmp: File? = null
         try {
-            if (s.compressVideos && m.isVideo && origSize > COMPRESS_MIN_BYTES) {
-                val c = VideoCompressor.compress(applicationContext, m.uri)
-                if (c != null && c.length() > 0 && c.length() < origSize) tmp = c else c?.delete()
+            if (origSize > UPLOAD_LIMIT) {
+                // Só vídeo pode ser compactado; foto acima do limite fica de fora
+                if (!m.isVideo) return Outcome.SKIPPED
+                val c = VideoCompressor.compress(applicationContext, m.uri, COMPRESS_TARGET)
+                if (c == null || c.length() <= 0L || c.length() > UPLOAD_LIMIT) {
+                    c?.delete()
+                    return Outcome.SKIPPED
+                }
+                tmp = c
             }
             val src = tmp
             val size = src?.length() ?: origSize
-            val baseName = if (src != null) m.name.substringBeforeLast('.', m.name) + ".mp4" else m.name
-            val baseMime = if (src != null) "video/mp4" else m.mime
+            val name = if (src != null) m.name.substringBeforeLast('.', m.name) + ".mp4" else m.name
+            val mime = if (src != null) "video/mp4" else m.mime
             val open: () -> InputStream = if (src != null) {
                 { src.inputStream() }
             } else {
                 { resolver.openInputStream(m.uri) ?: throw IllegalStateException("open") }
             }
-            return sendAll(m, s, size, baseName, baseMime, open)
+            val thumb = Graph.media.thumbnailJpeg(m.uri)
+            val (sent, outcome) = sendPart(s, name, mime, size, 0L, open, thumb)
+            if (sent == null) return outcome
+            Graph.dao.insert(
+                BackupItem(
+                    localId = m.id,
+                    name = name,
+                    mime = mime,
+                    size = size,
+                    dateTaken = m.date,
+                    isVideo = m.isVideo,
+                    fileId = sent.fileId,
+                    thumbFileId = sent.thumbFileId,
+                    messageId = sent.messageId,
+                    chatId = s.chatId,
+                    uploadedAt = System.currentTimeMillis()
+                )
+            )
+            return Outcome.OK
         } finally {
             tmp?.delete()
         }
-    }
-
-    private suspend fun sendAll(
-        m: DeviceMedia, s: AppSettings, size: Long,
-        baseName: String, baseMime: String, open: () -> InputStream
-    ): Outcome {
-        val thumb = Graph.media.thumbnailJpeg(m.uri)
-
-        // Acima de 19 MB o arquivo vai em partes, para poder ser baixado de volta (limite de 20 MB do bot)
-        val parts = if (size > PART_SIZE) ((size + PART_SIZE - 1) / PART_SIZE).toInt() else 1
-        val isGroup = s.chatId.startsWith("-")
-        val sent = ArrayList<SentFile>()
-        try {
-            for (i in 0 until parts) {
-                val offset = i * PART_SIZE
-                val count = if (parts == 1) size else minOf(PART_SIZE, size - offset)
-                val name = if (parts == 1) baseName else baseName + ".part%03d".format(i + 1)
-                val mime = if (parts == 1) baseMime else "application/octet-stream"
-                val (file, outcome) = sendPart(s, name, mime, count, offset, open, if (i == 0) thumb else null)
-                if (file == null) {
-                    cleanup(sent, s)
-                    return outcome
-                }
-                sent.add(file)
-                if (i < parts - 1 && isGroup) delay(3100L)
-            }
-        } catch (f: Fatal) {
-            cleanup(sent, s)
-            throw f
-        }
-
-        val first = sent.first()
-        Graph.dao.insert(
-            BackupItem(
-                localId = m.id,
-                name = baseName,
-                mime = baseMime,
-                size = size,
-                dateTaken = m.date,
-                isVideo = m.isVideo,
-                fileId = first.fileId,
-                thumbFileId = first.thumbFileId,
-                messageId = first.messageId,
-                chatId = s.chatId,
-                uploadedAt = System.currentTimeMillis(),
-                partFileIds = if (parts > 1) sent.joinToString(",") { it.fileId } else null,
-                partMessageIds = if (parts > 1) sent.joinToString(",") { it.messageId.toString() } else null
-            )
-        )
-        return Outcome.OK
     }
 
     private suspend fun sendPart(
@@ -242,18 +217,6 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             }
         }
         return Pair(null, Outcome.FAILED)
-    }
-
-    /** Se uma parte falhar, apaga as já enviadas para não deixar lixo no chat. */
-    private suspend fun cleanup(sent: List<SentFile>, s: AppSettings) {
-        for (f in sent) {
-            try {
-                Graph.telegram.deleteMessage(s.botToken, s.chatId, f.messageId)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-            }
-        }
     }
 
     private fun notifyDone(done: Int, problems: Int) {

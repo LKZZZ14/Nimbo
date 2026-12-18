@@ -20,9 +20,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Cloud
-import androidx.compose.material.icons.rounded.Collections
-import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -45,16 +44,17 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.nimbo.R
 import app.nimbo.data.UploadUi
+import app.nimbo.ui.theme.ButtonShape
+import app.nimbo.ui.theme.Cut
 
 class Tab(val route: String, @StringRes val label: Int, val icon: ImageVector)
 
 val Tabs = listOf(
-    Tab("photos", R.string.tab_photos, Icons.Rounded.PhotoLibrary),
-    Tab("albums", R.string.tab_albums, Icons.Rounded.Collections),
     Tab("cloud", R.string.tab_cloud, Icons.Rounded.Cloud),
     Tab("settings", R.string.title_settings, Icons.Rounded.Settings)
 )
 
+/** Barra flutuante no estilo do Prisma: cantos cortados, ícone com nome. */
 @Composable
 fun NimboBottomBar(current: String, onNavigate: (String) -> Unit) {
     val colors = MaterialTheme.colorScheme
@@ -62,44 +62,47 @@ fun NimboBottomBar(current: String, onNavigate: (String) -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 24.dp, vertical = 12.dp),
+            .padding(bottom = 12.dp),
         contentAlignment = Alignment.Center
     ) {
         Surface(
-            shape = RoundedCornerShape(32.dp),
+            shape = Cut(28.dp),
             color = colors.surfaceContainerHigh,
-            tonalElevation = 3.dp,
             shadowElevation = 8.dp
         ) {
             Row(
-                modifier = Modifier.padding(6.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically
+                modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Tabs.forEach { t ->
                     val selected = current == t.route
-                    Row(
+                    Column(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(26.dp))
-                            .background(if (selected) colors.secondaryContainer else Color.Transparent)
+                            .width(92.dp)
+                            .clip(Cut(20.dp))
                             .clickable { onNavigate(t.route) }
-                            .padding(horizontal = if (selected) 16.dp else 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(vertical = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Icon(
-                            t.icon,
-                            contentDescription = stringResource(t.label),
-                            tint = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant
-                        )
-                        if (selected) {
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                stringResource(t.label),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = colors.onSecondaryContainer,
-                                maxLines = 1
+                        Box(
+                            Modifier
+                                .clip(Cut(16.dp))
+                                .background(if (selected) colors.primaryContainer else Color.Transparent)
+                                .padding(horizontal = 16.dp, vertical = 4.dp)
+                        ) {
+                            Icon(
+                                t.icon,
+                                contentDescription = null,
+                                tint = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                                modifier = Modifier.size(22.dp)
                             )
                         }
+                        Text(
+                            stringResource(t.label),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (selected) colors.onSurface else colors.onSurfaceVariant,
+                            maxLines = 1
+                        )
                     }
                 }
             }
@@ -148,7 +151,7 @@ fun EmptyState(
             )
             if (buttonLabel != null && onButton != null) {
                 Spacer(Modifier.height(16.dp))
-                Button(onClick = onButton) { Text(buttonLabel) }
+                Button(onClick = onButton, shape = ButtonShape) { Text(buttonLabel) }
             }
         }
     }
@@ -158,17 +161,18 @@ fun EmptyState(
 fun BackupBanner(
     upload: UploadUi,
     showSetup: Boolean,
+    pendingCount: Int,
     onSetup: () -> Unit,
+    onBackupNow: () -> Unit,
     onDismissError: () -> Unit
 ) {
     val container = MaterialTheme.colorScheme.secondaryContainer
     val onContainer = MaterialTheme.colorScheme.onSecondaryContainer
+    val shape = Cut(16.dp)
+    val mod = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
     when {
         upload.running || upload.waiting -> Surface(
-            color = container,
-            contentColor = onContainer,
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
+            color = container, contentColor = onContainer, shape = shape, modifier = mod
         ) {
             Column(Modifier.padding(16.dp)) {
                 Text(
@@ -193,8 +197,8 @@ fun BackupBanner(
         upload.error != null -> Surface(
             color = MaterialTheme.colorScheme.errorContainer,
             contentColor = MaterialTheme.colorScheme.onErrorContainer,
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
+            shape = shape,
+            modifier = mod
         ) {
             Row(
                 Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 8.dp),
@@ -208,26 +212,41 @@ fun BackupBanner(
                 TextButton(onClick = onDismissError) { Text(stringResource(R.string.upload_dismiss)) }
             }
         }
-        showSetup -> Surface(
-            color = container,
-            contentColor = onContainer,
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
-        ) {
+        showSetup -> Surface(color = container, contentColor = onContainer, shape = shape, modifier = mod) {
             Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(
-                        stringResource(R.string.setup_banner_title),
-                        style = MaterialTheme.typography.titleSmall
-                    )
-                    Text(
-                        stringResource(R.string.setup_banner_body),
-                        style = MaterialTheme.typography.bodySmall
-                    )
+                    Text(stringResource(R.string.setup_banner_title), style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.setup_banner_body), style = MaterialTheme.typography.bodySmall)
                 }
                 Spacer(Modifier.width(12.dp))
-                Button(onClick = onSetup) { Text(stringResource(R.string.setup_banner_button)) }
+                Button(onClick = onSetup, shape = ButtonShape) { Text(stringResource(R.string.setup_banner_button)) }
+            }
+        }
+        pendingCount > 0 -> Surface(color = container, contentColor = onContainer, shape = shape, modifier = mod) {
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.pending_banner, pendingCount),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(Modifier.width(12.dp))
+                Button(onClick = onBackupNow, shape = ButtonShape) { Text(stringResource(R.string.pending_button)) }
             }
         }
     }
+}
+
+@Composable
+fun ConfirmRemoveDialog(count: Int, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.dialog_remove_title)) },
+        text = { Text(stringResource(R.string.dialog_remove_body, count)) },
+        confirmButton = {
+            TextButton(onClick = onConfirm) { Text(stringResource(R.string.dialog_remove_confirm)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
+        }
+    )
 }

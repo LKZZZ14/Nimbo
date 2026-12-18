@@ -1,82 +1,151 @@
 package app.nimbo.ui.theme
 
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import app.nimbo.R
 
-// Paleta de reserva (quando as cores do sistema estão desligadas ou no Android < 12):
-// claro em "branco gelo" e escuro em preto neutro.
-private val LightColors = lightColorScheme(
-    primary = Color(0xFF3B6FD4),
+// Mesma identidade visual do Prisma: grafite/branco suave, cantos cortados na diagonal,
+// Space Grotesk nos títulos e Inter no texto (fontes com licença OFL).
+private val LightScheme = lightColorScheme(
+    primary = Color(0xFF111114),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFDCE6FA),
-    onPrimaryContainer = Color(0xFF0B2A5E),
-    secondary = Color(0xFF565F71),
+    primaryContainer = Color(0xFFDADADF),
+    onPrimaryContainer = Color(0xFF111114),
+    secondary = Color(0xFF45454B),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFDAE2F9),
-    onSecondaryContainer = Color(0xFF131C2B),
-    background = Color(0xFFF2F3F5),
-    onBackground = Color(0xFF1B1B1B),
-    surface = Color(0xFFF2F3F5),
-    onSurface = Color(0xFF1B1B1B),
-    surfaceVariant = Color(0xFFE3E5E9),
-    onSurfaceVariant = Color(0xFF5F6368),
-    surfaceContainerLowest = Color(0xFFF7F8F9),
-    surfaceContainerLow = Color(0xFFEDEEF0),
-    surfaceContainer = Color(0xFFE8EAED),
-    surfaceContainerHigh = Color(0xFFE1E3E6),
-    surfaceContainerHighest = Color(0xFFDADCE0),
-    outline = Color(0xFF8A8F96),
-    outlineVariant = Color(0xFFC9CCD1)
+    secondaryContainer = Color(0xFFE4E4E9),
+    onSecondaryContainer = Color(0xFF151518),
+    tertiary = Color(0xFF5A5A62),
+    background = Color(0xFFF3F3F5),
+    onBackground = Color(0xFF151518),
+    surface = Color(0xFFF3F3F5),
+    onSurface = Color(0xFF151518),
+    surfaceVariant = Color(0xFFE6E6EA),
+    onSurfaceVariant = Color(0xFF5A5A62),
+    outline = Color(0xFF8B8B94),
+    outlineVariant = Color(0xFFD2D2D8),
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color(0xFFF7F7F9),
+    surfaceContainer = Color(0xFFEDEDF0),
+    surfaceContainerHigh = Color(0xFFE6E6EA),
+    surfaceContainerHighest = Color(0xFFDEDEE3)
 )
 
-private val DarkColors = darkColorScheme(
-    primary = Color(0xFF8AB4F8),
-    onPrimary = Color(0xFF062E6F),
-    primaryContainer = Color(0xFF2C4F8C),
-    onPrimaryContainer = Color(0xFFD6E3FF),
-    secondary = Color(0xFFB4C5E4),
-    onSecondary = Color(0xFF1F2F46),
-    secondaryContainer = Color(0xFF33415C),
-    onSecondaryContainer = Color(0xFFD6E3FF),
-    background = Color(0xFF1B1B1B),
-    onBackground = Color(0xFFE6E6E6),
-    surface = Color(0xFF1B1B1B),
-    onSurface = Color(0xFFE6E6E6),
-    surfaceVariant = Color(0xFF2B2B2B),
-    onSurfaceVariant = Color(0xFFB8B8B8),
-    surfaceContainerLowest = Color(0xFF141414),
-    surfaceContainerLow = Color(0xFF232323),
-    surfaceContainer = Color(0xFF2B2B2B),
-    surfaceContainerHigh = Color(0xFF333333),
-    surfaceContainerHighest = Color(0xFF3B3B3B),
-    outline = Color(0xFF8E8E8E),
-    outlineVariant = Color(0xFF444444)
+private val GraphiteScheme = darkColorScheme(
+    primary = Color.White,
+    onPrimary = Color(0xFF111111),
+    primaryContainer = Color(0xFF3A3A3F),
+    onPrimaryContainer = Color.White,
+    secondary = Color(0xFFD6D6DB),
+    onSecondary = Color(0xFF111111),
+    secondaryContainer = Color(0xFF2E2E33),
+    onSecondaryContainer = Color(0xFFF2F2F5),
+    tertiary = Color(0xFFBDBDC4),
+    background = Color(0xFF0F0F11),
+    onBackground = Color(0xFFF2F2F5),
+    surface = Color(0xFF0F0F11),
+    onSurface = Color(0xFFF2F2F5),
+    surfaceVariant = Color(0xFF1C1C20),
+    onSurfaceVariant = Color(0xFFA8A8B0),
+    outline = Color(0xFF5E5E66),
+    outlineVariant = Color(0xFF2C2C31),
+    surfaceContainerLowest = Color(0xFF0B0B0D),
+    surfaceContainerLow = Color(0xFF151518),
+    surfaceContainer = Color(0xFF1B1B1F),
+    surfaceContainerHigh = Color(0xFF232328),
+    surfaceContainerHighest = Color(0xFF2C2C32)
 )
+
+private val AppShapes = Shapes(
+    extraSmall = CutCornerShape(topStart = 6.dp, bottomEnd = 6.dp),
+    small = CutCornerShape(topStart = 8.dp, bottomEnd = 8.dp),
+    medium = CutCornerShape(topStart = 12.dp, bottomEnd = 12.dp),
+    large = CutCornerShape(topStart = 16.dp, bottomEnd = 16.dp),
+    extraLarge = CutCornerShape(topStart = 20.dp, bottomEnd = 20.dp)
+)
+
+@OptIn(ExperimentalTextApi::class)
+private fun variableFont(resId: Int, weight: FontWeight) = Font(
+    resId = resId,
+    weight = weight,
+    variationSettings = FontVariation.Settings(FontVariation.weight(weight.weight))
+)
+
+private val fontWeights = listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold)
+private val SpaceGrotesk = FontFamily(fontWeights.map { variableFont(R.font.space_grotesk, it) })
+private val Inter = FontFamily(fontWeights.map { variableFont(R.font.inter, it) })
+
+private fun appTypography(): Typography {
+    val base = Typography()
+    fun TextStyle.title() = copy(fontFamily = SpaceGrotesk, fontWeight = FontWeight.SemiBold)
+    fun TextStyle.body() = copy(fontFamily = Inter)
+    return base.copy(
+        displayLarge = base.displayLarge.title(),
+        displayMedium = base.displayMedium.title(),
+        displaySmall = base.displaySmall.title(),
+        headlineLarge = base.headlineLarge.title(),
+        headlineMedium = base.headlineMedium.title(),
+        headlineSmall = base.headlineSmall.title(),
+        titleLarge = base.titleLarge.title(),
+        titleMedium = base.titleMedium.title(),
+        titleSmall = base.titleSmall.title(),
+        bodyLarge = base.bodyLarge.body(),
+        bodyMedium = base.bodyMedium.body(),
+        bodySmall = base.bodySmall.body(),
+        labelLarge = base.labelLarge.body().copy(fontWeight = FontWeight.SemiBold),
+        labelMedium = base.labelMedium.body().copy(fontWeight = FontWeight.Medium),
+        labelSmall = base.labelSmall.body().copy(fontWeight = FontWeight.Medium)
+    )
+}
+
+/** Canto cortado na diagonal (assinatura visual do app). */
+fun Cut(size: Dp) = CutCornerShape(topStart = size, bottomEnd = size)
+
+val ButtonShape = CutCornerShape(topStart = 12.dp, bottomEnd = 12.dp)
 
 @Composable
 fun isDark(themeMode: String): Boolean = when (themeMode) {
-    "dark" -> true
+    "dark", "black" -> true
     "light" -> false
     else -> isSystemInDarkTheme()
 }
 
+/** Temas: "system", "light" (branco suave), "dark" (grafite) e "black" (preto puro, para OLED). */
 @Composable
-fun NimboTheme(themeMode: String, dynamicColor: Boolean, content: @Composable () -> Unit) {
+fun NimboTheme(themeMode: String, content: @Composable () -> Unit) {
     val dark = isDark(themeMode)
-    val context = LocalContext.current
     val scheme = when {
-        dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
-            if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        dark -> DarkColors
-        else -> LightColors
+        dark && themeMode == "black" -> GraphiteScheme.copy(
+            background = Color.Black,
+            surface = Color.Black,
+            surfaceContainerLowest = Color.Black,
+            surfaceContainerLow = Color(0xFF080808),
+            surfaceContainer = Color(0xFF101010),
+            surfaceContainerHigh = Color(0xFF181818),
+            surfaceContainerHighest = Color(0xFF202020)
+        )
+        dark -> GraphiteScheme
+        else -> LightScheme
     }
-    MaterialTheme(colorScheme = scheme, content = content)
+    val typography = appTypography()
+    MaterialTheme(colorScheme = scheme, shapes = AppShapes, typography = typography) {
+        CompositionLocalProvider(LocalTextStyle provides typography.bodyLarge, content = content)
+    }
 }

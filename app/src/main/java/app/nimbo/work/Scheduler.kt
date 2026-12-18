@@ -6,7 +6,6 @@ import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
@@ -20,23 +19,6 @@ object Scheduler {
     private fun constraints(wifiOnly: Boolean) = Constraints.Builder()
         .setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
         .build()
-
-    fun enqueueSelected(ctx: Context, ids: LongArray) {
-        val wm = WorkManager.getInstance(ctx)
-        // o limite de dados do WorkManager é ~10 KB, então enviamos em blocos
-        ids.toList().chunked(800).forEach { chunk ->
-            val data = workDataOf(
-                UploadWorker.KEY_MODE to UploadWorker.MODE_SELECTED,
-                UploadWorker.KEY_IDS to chunk.toLongArray()
-            )
-            val req = OneTimeWorkRequestBuilder<UploadWorker>()
-                .setInputData(data)
-                .setConstraints(constraints(false))
-                .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
-                .build()
-            wm.enqueueUniqueWork(UNIQUE_UPLOAD, ExistingWorkPolicy.APPEND_OR_REPLACE, req)
-        }
-    }
 
     fun enqueueAll(ctx: Context) {
         val req = OneTimeWorkRequestBuilder<UploadWorker>()

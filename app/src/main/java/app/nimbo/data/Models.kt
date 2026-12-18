@@ -18,6 +18,7 @@ data class DeviceMedia(
     val durationMs: Long
 )
 
+/** Pasta do aparelho (usada na tela "Pastas do backup"). */
 @Immutable
 data class AlbumInfo(val id: Long, val name: String, val count: Int, val cover: DeviceMedia)
 
@@ -29,9 +30,11 @@ data class AppSettings(
     val wifiOnly: Boolean = true,
     val autoSince: Long = 0L,
     val themeMode: String = "system",
-    val dynamicColor: Boolean = true,
     val columns: Int = 4,
-    val compressVideos: Boolean = true
+    /** Pastas do aparelho que NÃO entram no backup. */
+    val excludedBuckets: Set<Long> = emptySet(),
+    /** Itens que não devem ser enviados de novo (removidos da nuvem ou grandes demais). */
+    val skippedIds: Set<Long> = emptySet()
 ) {
     val configured: Boolean get() = botToken.isNotBlank() && chatId.isNotBlank()
 }
