@@ -1,5 +1,10 @@
 package app.nimbo.ui.screens
 
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import android.text.format.DateUtils
 import android.text.format.Formatter
 import android.content.Intent
@@ -172,7 +177,32 @@ fun ViewerScreen(
     ) { pad ->
         HorizontalPager(
             state = pager,
-            modifier = Modifier.padding(pad).fillMaxSize(),
+            modifier = Modifier
+                .padding(pad)
+                .fillMaxSize()
+                .pointerInput(zoomed) {
+                    // deslizar para baixo fecha a foto (só sem zoom)
+                    if (zoomed) return@pointerInput
+                    val threshold = 120.dp.toPx()
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        var dx = 0f
+                        var dy = 0f
+                        var abort = false
+                        do {
+                            val ev = awaitPointerEvent(PointerEventPass.Final)
+                            if (ev.changes.size > 1) abort = true
+                            val c = ev.changes.firstOrNull { it.id == down.id }
+                            if (c != null) {
+                                val d = c.position - c.previousPosition
+                                if (d != Offset.Zero && c.isConsumed) abort = true
+                                dx += d.x
+                                dy += d.y
+                            }
+                        } while (!abort && ev.changes.any { it.pressed })
+                        if (!abort && dy > threshold && dy > kotlin.math.abs(dx) * 2f) onBack()
+                    }
+                },
             userScrollEnabled = !zoomed,
             beyondViewportPageCount = 1,
             key = { idx ->

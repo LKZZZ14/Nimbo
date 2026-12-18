@@ -1,5 +1,10 @@
 package app.nimbo.ui
 
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -107,7 +112,37 @@ private fun AppContent(vm: MainViewModel) {
     val openViewer: () -> Unit = { nav.navigate("viewer") { launchSingleTop = true } }
     val back: () -> Unit = { nav.popBackStack() }
 
-    Box(Modifier.fillMaxSize()) {
+    // Deslizar para o lado troca de aba (só nas telas com a barra de navegação)
+    val tabOrder = listOf("photos", "cloud", "settings")
+    val swipeTabs = Modifier.pointerInput(route) {
+        if (route !in TAB_ROUTES) return@pointerInput
+        val threshold = 96.dp.toPx()
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            var dx = 0f
+            var dy = 0f
+            var abort = false
+            do {
+                val ev = awaitPointerEvent(PointerEventPass.Final)
+                if (ev.changes.size > 1) abort = true
+                val c = ev.changes.firstOrNull { it.id == down.id }
+                if (c != null) {
+                    val d = c.position - c.previousPosition
+                    // se alguém (ex.: a rolagem) consumiu o movimento, não é um deslize de aba
+                    if (d != Offset.Zero && c.isConsumed) abort = true
+                    dx += d.x
+                    dy += d.y
+                }
+            } while (!abort && ev.changes.any { it.pressed })
+            if (!abort && kotlin.math.abs(dx) > threshold && kotlin.math.abs(dx) > kotlin.math.abs(dy) * 2f) {
+                val i = tabOrder.indexOf(route)
+                val next = if (dx < 0) i + 1 else i - 1
+                if (i >= 0 && next in tabOrder.indices) goTab(tabOrder[next])
+            }
+        }
+    }
+
+    Box(Modifier.fillMaxSize().then(swipeTabs)) {
         NavHost(
             navController = nav,
             startDestination = "cloud",
